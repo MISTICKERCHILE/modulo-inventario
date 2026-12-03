@@ -186,24 +186,44 @@ if(!window.eventosEmpresasAtados) {
             e.preventDefault();
             // Freno al doble envío: si ya se está creando, ignoramos el segundo clic/Enter
             if (window.creandoEmpresa) return;
-            const nombre = document.getElementById('ne-nombre').value.trim();
-            if (!nombre) return alert("⚠️ Escribe el nombre de la empresa.");
+            const val = id => (document.getElementById(id)?.value || '').trim();
+            const nombreComercial = val('ne-nombre-comercial');
+            const razonSocial = val('ne-razon-social');
+            const rut = val('ne-rut').replace(/[\.\-\s]/g, '').toUpperCase();
+            const msgError = document.getElementById('ne-error');
+            const mostrarError = (m) => { msgError.innerText = m; msgError.classList.remove('hidden'); };
+            msgError.classList.add('hidden');
+
+            if (!nombreComercial || !razonSocial || !rut) return mostrarError('Completa nombre comercial, razón social y RUT.');
 
             const btnCrear = e.target.querySelector('button[type="submit"]');
             window.creandoEmpresa = true;
-            if (btnCrear) btnCrear.disabled = true;
+            if (btnCrear) { btnCrear.disabled = true; btnCrear.innerText = 'Creando...'; }
 
-            // La base de datos crea la empresa, su Casa Matriz, sus roles y te deja como Dueño
-            const { error } = await clienteSupabase.rpc('crear_empresa', { p_nombre: nombre });
+            // La base de datos valida el RUT, crea la empresa, su razón social principal,
+            // la casa matriz amarrada a ella, los roles, y te deja como Dueño
+            const { data: idNueva, error } = await clienteSupabase.rpc('crear_empresa', {
+                p_nombre: razonSocial,
+                p_rut: rut,
+                p_pais: val('ne-pais'),
+                p_nombre_comercial: nombreComercial,
+                p_giro: val('ne-giro') || null,
+                p_nombre_matriz: val('ne-matriz') || null
+            });
 
             window.creandoEmpresa = false;
-            if (btnCrear) btnCrear.disabled = false;
-            if(error) return alert("❌ Error: " + error.message);
-            
-            alert(`✅ ¡Entorno "${nombre}" creado con éxito!`);
+            if (btnCrear) { btnCrear.disabled = false; btnCrear.innerText = 'Crear Empresa'; }
+            if (error) return mostrarError('No se pudo crear: ' + error.message);
+
             document.getElementById('modal-nueva-empresa').classList.add('hidden');
             document.getElementById('form-nueva-empresa').reset();
             window.cargarEmpresas();
+
+            if (confirm(`✅ "${nombreComercial}" quedó creada y eres su Dueño.\n\n¿Quieres entrar ahora para seguir configurándola?`)) {
+                const { data: { user } } = await clienteSupabase.auth.getUser();
+                localStorage.setItem('pantalla_actual', 'home');
+                window.iniciarSesionEmpresa(idNueva, nombreComercial, user?.email || '', window.usuarioActual, 'Dueño');
+            }
 
         } else if (e.target.id === 'form-vincular-usuario') {
             e.preventDefault();

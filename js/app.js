@@ -188,12 +188,7 @@ document.getElementById('form-login-view').addEventListener('submit', async (e) 
         window.iniciarSesionEmpresa(empresasAsignadas[0].id_empresa, empresasAsignadas[0].nombre_empresa, emailInput, nombreReal, empresasAsignadas[0].rol);
     } else {
         document.getElementById('selector-empresa-container').classList.remove('hidden');
-        document.getElementById('lista-empresas-usuario').innerHTML = empresasAsignadas.map(emp => `
-            <button onclick="iniciarSesionEmpresa('${emp.id_empresa}', '${emp.nombre_empresa}', '${emailInput}', '${nombreReal}', '${emp.rol}')" class="w-full text-left px-6 py-4 border border-slate-200 rounded-xl hover:bg-emerald-50 hover:border-emerald-500 transition-all font-bold text-slate-700 shadow-sm flex items-center justify-between group">
-                <span>🏢 ${emp.nombre_empresa}</span>
-                <span class="text-emerald-600 opacity-0 group-hover:opacity-100 transition-opacity">Entrar →</span>
-            </button>
-        `).join('');
+        window.pintarSelectorEmpresas(empresasAsignadas, emailInput, nombreReal);
     }
 });
 
@@ -487,12 +482,27 @@ window.volverASelectorEmpresa = async function() {
     document.getElementById('dashboard-container').classList.add('hidden');
     document.getElementById('selector-empresa-container').classList.remove('hidden');
 
-    document.getElementById('lista-empresas-usuario').innerHTML = empresasAsignadas.map(emp => `
-        <button onclick="iniciarSesionEmpresa('${emp.id_empresa}', '${emp.nombre_empresa}', '${emailUsuario}', '${nombreReal}', '${emp.rol}')" class="w-full text-left px-6 py-4 border border-slate-200 rounded-xl hover:bg-emerald-50 hover:border-emerald-500 transition-all font-bold text-slate-700 shadow-sm flex items-center justify-between group">
-            <span>🏢 ${emp.nombre_empresa}</span>
+    window.pintarSelectorEmpresas(empresasAsignadas || [], emailUsuario, nombreReal);
+}
+
+// Pinta el selector de empresas. Los datos NO van dentro del onclick: un nombre con
+// apóstrofe (ej. "Grupo Wally's") rompía el JavaScript del botón y no se podía entrar.
+window.pintarSelectorEmpresas = function(empresas, email, nombreUsuario) {
+    const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    window._selectorEmpresas = { empresas, email, nombreUsuario };
+    document.getElementById('lista-empresas-usuario').innerHTML = empresas.map((emp, i) => `
+        <button type="button" onclick="entrarDesdeSelector(${i})" class="w-full text-left px-6 py-4 border border-slate-200 rounded-xl hover:bg-emerald-50 hover:border-emerald-500 transition-all font-bold text-slate-700 shadow-sm flex items-center justify-between group">
+            <span>🏢 ${esc(emp.nombre_empresa)}</span>
             <span class="text-emerald-600 opacity-0 group-hover:opacity-100 transition-opacity">Entrar →</span>
         </button>
     `).join('');
+}
+
+window.entrarDesdeSelector = function(i) {
+    const sel = window._selectorEmpresas;
+    const emp = sel?.empresas?.[i];
+    if (!emp) return;
+    window.iniciarSesionEmpresa(emp.id_empresa, emp.nombre_empresa, sel.email, sel.nombreUsuario, emp.rol);
 }
 
 window.cerrarSesion = async function() {
