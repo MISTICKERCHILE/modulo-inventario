@@ -61,6 +61,10 @@ window.cargarUsuariosDeEmpresa = async function(idEmpresa, nombreEmpresa) {
     const { data: accesos, error: errAcc } = await clienteSupabase
         .rpc('listar_equipo_empresa', { p_id_empresa: idEmpresa });
 
+    const sucursalesEmp = await window.sucursalesDeEmpresa(idEmpresa);
+    const nombreSuc = {}; sucursalesEmp.forEach(su => nombreSuc[su.id] = su.nombre);
+    window._equipoActual = { idEmpresa, nombreEmpresa, accesos: accesos || [] };
+
     // 2. Buscamos las invitaciones pendientes
     const { data: invitaciones, error: errInv } = await clienteSupabase.from('invitaciones')
         .select('id, email_invitado, rol, estado, enviada_en, envios')
@@ -95,10 +99,12 @@ window.cargarUsuariosDeEmpresa = async function(idEmpresa, nombreEmpresa) {
                     </div>
                     <div class="flex flex-col">
                         <span class="font-bold text-slate-800">${nombreCompleto}</span>
-                        <span class="text-[10px] font-bold text-emerald-600 uppercase tracking-wide">${acceso.rol || 'Operador'} • <span class="text-slate-400 normal-case">${perfil?.email || ''}</span></span>
+                        <span class="text-[10px] font-bold text-emerald-600 uppercase tracking-wide">${escaparHTML(acceso.rol || 'Operador')} • <span class="text-slate-400 normal-case">${perfil?.email || ''}</span></span>
+                        ${window.textoSucursalesMiembro(acceso, nombreSuc)}
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
+                    ${['Dueño', 'Admin'].includes(acceso.rol) ? '' : `<button onclick="abrirSucursalesMiembro('${escaparHTML(acceso.id_usuario)}')" class="text-emerald-700 hover:text-emerald-800 font-bold text-xs bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded shadow-sm transition-transform hover:scale-105" title="Elegir a qué sucursales tiene acceso">Sucursales</button>`}
                     <button data-empresa="${escaparHTML(idEmpresa)}" data-usuario="${escaparHTML(acceso.id_usuario)}" data-nombre="${nombreCompleto}"
                             onclick="asignarPinMiembro(this.dataset.empresa, this.dataset.usuario, this.dataset.nombre)"
                             class="text-blue-500 hover:text-blue-700 font-bold text-xs bg-blue-50 px-3 py-1.5 rounded shadow-sm transition-transform hover:scale-105" title="Asignar PIN del POS">🔑 PIN</button>
@@ -233,13 +239,22 @@ if(!window.eventosEmpresasAtados) {
             const nombreEmpresa = seleccion[1];
             const emailTarget = document.getElementById('vu-email').value.trim().toLowerCase(); // Aseguramos minúsculas
             const rolAsignado = document.getElementById('vu-rol').value;
+            const sucursalesInv = rolAsignado === 'Admin' ? [] :
+                Array.from(document.querySelectorAll('#vu-sucursales input:checked')).map(cb => cb.value);
+            const vuError = document.getElementById('vu-error');
+            vuError.classList.add('hidden');
+            if (rolAsignado !== 'Admin' && sucursalesInv.length === 0) {
+                vuError.innerText = 'Marca al menos una sucursal para esta persona.';
+                return vuError.classList.remove('hidden');
+            }
 
             // La base de datos valida permisos, rol permitido, miembros existentes
             // e invitaciones pendientes duplicadas antes de crearla.
             const { data: idNuevaInv, error: errInv } = await clienteSupabase.rpc('crear_invitacion', {
                 p_id_empresa: idEmpresa,
                 p_email: emailTarget,
-                p_rol: rolAsignado
+                p_rol: rolAsignado,
+                p_sucursales: sucursalesInv
             });
 
             if (errInv) return alert("❌ No se pudo crear la invitación: " + errInv.message);
@@ -307,4 +322,90 @@ window.copiarEnlaceInvitacion = function() {
     }).catch(err => {
         alert("❌ Error copiando. Por favor, copia el enlace manualmente.");
     });
+}
+// ============================================================================
+// LLAVE DE SUCURSALES: a qué sucursales tiene acceso cada persona
+// Dueño y Admin ven todas; el resto, solo las asignadas (lo valida la base).
+// ============================================================================
+window.sucursalesDeEmpresa = async function(idEmpresa) {
+    const { data } = await clienteSupabase.from('sucursales').select('id, nombre').eq('id_empresa', idEmpresa).order('nombre');
+    return data || [];
+}
+
+window.textoSucursalesMiembro = function(acceso, nombreSuc) {
+    if (['Dueño', 'Admin'].includes(acceso.rol)) return '<span class="text-[11px] text-slate-400">Todas las sucursales</span>';
+    const nombres = (acceso.sucursales || []).map(id => nombreSuc[id]).filter(Boolean);
+    if (nombres.length === 0) return '<span class="text-[11px] font-bold text-amber-600">Sin sucursales asignadas</span>';
+    return `<span class="text-[11px] text-slate-500">${nombres.map(escaparHTML).join(' · ')}</span>`;
+}
+
+function checkboxesSucursales(sucursales, marcadas) {
+    if (!sucursales.length) return '<p class="text-xs text-slate-400 col-span-full">Esta empresa aún no tiene sucursales.</p>';
+    return sucursales.map(su => `
+        <label class="flex items-center gap-2 px-3 py-2 border border-slate-200 rounded-md cursor-pointer hover:border-emerald-400 hover:bg-emerald-50/40 transition-colors">
+            <input type="checkbox" value="${escaparHTML(su.id)}" ${marcadas.includes(su.id) ? 'checked' : ''} class="w-4 h-4 accent-emerald-600">
+            <span class="text-sm font-medium text-slate-700 truncate">${escaparHTML(su.nombre)}</span>
+        </label>`).join('');
+}
+
+window.abrirModalInvitacion = async function() {
+    document.getElementById('modal-vincular-usuario').classList.remove('hidden');
+    document.getElementById('vu-error')?.classList.add('hidden');
+    // Si hay una empresa abierta en "Usuarios asignados", la dejamos elegida
+    const sel = document.getElementById('vu-empresa');
+    if (window._equipoActual && sel) {
+        const op = Array.from(sel.options).find(o => o.value.startsWith(window._equipoActual.idEmpresa + '|'));
+        if (op) sel.value = op.value;
+    }
+    await window.pintarSucursalesInvitacion();
+}
+
+window.pintarSucursalesInvitacion = async function() {
+    const idEmpresa = (document.getElementById('vu-empresa')?.value || '').split('|')[0];
+    const esAdmin = document.getElementById('vu-rol')?.value === 'Admin';
+    document.getElementById('vu-bloque-sucursales').classList.toggle('hidden', esAdmin);
+    document.getElementById('vu-nota-admin').classList.toggle('hidden', !esAdmin);
+    const cont = document.getElementById('vu-sucursales');
+    if (!idEmpresa || !cont) return;
+    const sucursales = await window.sucursalesDeEmpresa(idEmpresa);
+    // Con una sola sucursal, la dejamos marcada
+    cont.innerHTML = checkboxesSucursales(sucursales, sucursales.length === 1 ? [sucursales[0].id] : []);
+}
+
+if (!window.eventosLlaveSucursales) {
+    document.addEventListener('change', (e) => {
+        if (e.target.id === 'vu-empresa' || e.target.id === 'vu-rol') window.pintarSucursalesInvitacion();
+    });
+    window.eventosLlaveSucursales = true;
+}
+
+window.abrirSucursalesMiembro = async function(idUsuario) {
+    const eq = window._equipoActual;
+    const acceso = eq?.accesos.find(a => a.id_usuario === idUsuario);
+    if (!acceso) return;
+    window._miembroSucursales = { idEmpresa: eq.idEmpresa, idUsuario };
+    document.getElementById('sm-nombre').innerText = `${[acceso.nombre, acceso.apellido].filter(Boolean).join(' ')} · ${acceso.email || ''}`;
+    document.getElementById('sm-error').classList.add('hidden');
+    const sucursales = await window.sucursalesDeEmpresa(eq.idEmpresa);
+    document.getElementById('sm-sucursales').innerHTML = checkboxesSucursales(sucursales, acceso.sucursales || []);
+    document.getElementById('modal-sucursales-miembro').classList.remove('hidden');
+}
+
+window.guardarSucursalesMiembro = async function() {
+    const m = window._miembroSucursales;
+    if (!m) return;
+    const btn = document.getElementById('sm-guardar');
+    const marcadas = Array.from(document.querySelectorAll('#sm-sucursales input:checked')).map(cb => cb.value);
+    btn.disabled = true;
+    const { error } = await clienteSupabase.rpc('asignar_sucursales_usuario', {
+        p_id_empresa: m.idEmpresa, p_id_usuario: m.idUsuario, p_sucursales: marcadas
+    });
+    btn.disabled = false;
+    if (error) {
+        const err = document.getElementById('sm-error');
+        err.innerText = 'No se pudo guardar: ' + error.message;
+        return err.classList.remove('hidden');
+    }
+    document.getElementById('modal-sucursales-miembro').classList.add('hidden');
+    window.cargarUsuariosDeEmpresa(window._equipoActual.idEmpresa, window._equipoActual.nombreEmpresa);
 }

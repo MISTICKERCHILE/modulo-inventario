@@ -4,9 +4,29 @@
         <p class="text-sm text-slate-500 mt-1">Cuadra lo que se vendió en el día por forma de pago. Con POS, Buddy suma todos los turnos; sin POS, declaras tus ventas.</p>
     </div>
 
-    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div><label class="block text-xs font-bold text-slate-500 mb-1">Sucursal</label><select id="cd-sucursal" onchange="cdCargarDia()" class="w-full px-3 py-2 border rounded-lg bg-white text-sm"></select></div>
+    <section id="cd-elegir" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div>
+            <h3 class="font-bold text-slate-800 text-lg">¿Qué sucursal vas a cerrar?</h3>
+            <p class="text-sm text-slate-500">Solo aparecen las sucursales a las que tienes acceso.</p>
+        </div>
+        <div id="cd-tarjetas" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+
+    <section id="cd-panel" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <input type="hidden" id="cd-sucursal">
+        <div class="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9.5 12 4l9 5.5M5 10v9h14v-9M9 19v-5h6v5"/></svg>
+                </div>
+                <div class="min-w-0">
+                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Cerrando la sucursal</p>
+                    <p id="cd-sucursal-nombre" class="font-black text-slate-800 text-lg truncate"></p>
+                </div>
+            </div>
+            <button id="cd-cambiar" onclick="cdMostrarSelector()" class="hidden text-sm font-bold text-emerald-700 hover:text-emerald-800 bg-white border border-emerald-200 hover:bg-emerald-50 px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors">Cambiar sucursal</button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div><label class="block text-xs font-bold text-slate-500 mb-1">Día</label><input type="date" id="cd-fecha" onchange="cdCargarDia()" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
             <div><label class="block text-xs font-bold text-slate-500 mb-1">¿Cómo vendes?</label>
                 <select id="cd-modo" onchange="cdCargarDia()" class="w-full px-3 py-2 border rounded-lg bg-white text-sm"><option value="POS">Con POS de Buddy</option><option value="MANUAL">Declaro mis ventas</option></select></div>
@@ -37,6 +57,11 @@
                 <input id="cd-comentario" maxlength="2000" oninput="cdRecalcular()" class="w-full px-3 py-2 border rounded-lg text-sm" placeholder="Ej: faltaron $2.000 por vuelto mal dado"></div>
         </div>
         <button id="cd-btn" onclick="cdCerrar()" class="px-6 py-2.5 bg-emerald-600 text-white rounded-lg font-black text-sm hover:bg-emerald-700 disabled:opacity-50">Cerrar día</button>
+    </section>
+
+    <section id="cd-sin-acceso" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-5 text-sm text-amber-800">
+        <p class="font-bold">No tienes sucursales asignadas.</p>
+        <p class="mt-1">Pídele al Dueño o Administrador que te dé acceso desde Administración de Empresas.</p>
     </section>
 
     <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
