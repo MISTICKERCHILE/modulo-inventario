@@ -7,21 +7,66 @@ const cdFmt = (n, m) => (m || 'CLP') + ' ' + Number(n || 0).toLocaleString('es-C
 const cdFecha = (d) => { const [y, m, dd] = String(d).slice(0, 10).split('-'); return `${dd}-${m}-${y}`; };
 
 window.cargarCierreDia = async function () {
-    const [su, em] = await Promise.all([
-        clienteSupabase.from('sucursales').select('id, nombre').eq('id_empresa', window.miEmpresaId).order('nombre'),
+    // Solo las sucursales a las que la persona tiene llave (Dueño/Admin: todas)
+    const [mis, em] = await Promise.all([
+        clienteSupabase.rpc('mis_sucursales', { p_id_empresa: window.miEmpresaId }),
         clienteSupabase.from('empresas').select('zona_horaria').eq('id', window.miEmpresaId).maybeSingle()
     ]);
+    const ids = mis.data || [];
+    const su = ids.length ? await clienteSupabase.from('sucursales').select('id, nombre').in('id', ids).order('nombre') : { data: [] };
     CD.sucursales = su.data || [];
     CD.tz = (em.data && em.data.zona_horaria) || 'America/Santiago';
-    document.getElementById('cd-sucursal').innerHTML = CD.sucursales.map(s => `<option value="${s.id}">${cdEsc(s.nombre)}</option>`).join('');
-    document.getElementById('cd-fecha').value = new Date().toLocaleDateString('en-CA', { timeZone: CD.tz });
-    document.getElementById('cd-fecha').max = document.getElementById('cd-fecha').value;
+    CD.hoy = new Date().toLocaleDateString('en-CA', { timeZone: CD.tz });
+    document.getElementById('cd-fecha').value = CD.hoy;
+    document.getElementById('cd-fecha').max = CD.hoy;
     const c = window.configVentas;
     document.getElementById('cd-modo').value = (!c || c.canal !== 'importacion') ? 'POS' : 'MANUAL';
     document.getElementById('cd-responsable').value = '';
     document.getElementById('cd-comentario').value = '';
-    await cdCargarDia();
+    document.getElementById('cd-cambiar').classList.toggle('hidden', CD.sucursales.length < 2);
+    document.getElementById('cd-sin-acceso').classList.toggle('hidden', CD.sucursales.length > 0);
     cdCargarHistorial();
+
+    if (CD.sucursales.length === 0) {
+        document.getElementById('cd-elegir').classList.add('hidden');
+        document.getElementById('cd-panel').classList.add('hidden');
+    } else if (CD.sucursales.length === 1) {
+        await cdElegirSucursal(CD.sucursales[0].id);   // una sola: entra directo
+    } else {
+        await cdMostrarSelector();
+    }
+};
+
+// Paso 1: tarjetas con las sucursales de la persona y el estado del cierre de hoy
+window.cdMostrarSelector = async function () {
+    document.getElementById('cd-panel').classList.add('hidden');
+    document.getElementById('cd-elegir').classList.remove('hidden');
+    const cont = document.getElementById('cd-tarjetas');
+    const { data: hoy } = await clienteSupabase.from('cierres_dia').select('id_sucursal')
+        .eq('id_empresa', window.miEmpresaId).eq('fecha', CD.hoy);
+    const cerradas = new Set((hoy || []).map(c => c.id_sucursal));
+    cont.innerHTML = CD.sucursales.map(s => {
+        const cerrada = cerradas.has(s.id);
+        return `
+        <button type="button" onclick="cdElegirSucursal('${cdEsc(s.id)}')" class="text-left bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-emerald-400 hover:bg-emerald-50/40 transition-colors group">
+            <div class="flex items-start justify-between gap-2">
+                <p class="font-black text-slate-800 truncate">${cdEsc(s.nombre)}</p>
+                <span class="text-emerald-600 font-bold opacity-0 group-hover:opacity-100 transition-opacity">→</span>
+            </div>
+            <span class="inline-block mt-2 text-[11px] font-bold px-2 py-0.5 rounded ${cerrada ? 'bg-slate-100 text-slate-600' : 'bg-amber-50 text-amber-700'}">${cerrada ? 'Hoy ya está cerrada' : 'Pendiente de cierre hoy'}</span>
+        </button>`;
+    }).join('');
+};
+
+// Paso 2: el cierre de la sucursal elegida
+window.cdElegirSucursal = async function (id) {
+    const s = CD.sucursales.find(x => x.id === id);
+    if (!s) return;
+    document.getElementById('cd-sucursal').value = s.id;
+    document.getElementById('cd-sucursal-nombre').innerText = s.nombre;
+    document.getElementById('cd-elegir').classList.add('hidden');
+    document.getElementById('cd-panel').classList.remove('hidden');
+    await cdCargarDia();
 };
 
 async function cdCargarDia() {
@@ -116,7 +161,7 @@ async function cdCerrar() {
 }
 
 async function cdCargarHistorial() {
-    const { data } = await clienteSupabase.from('cierres_dia').select('*').eq('id_empresa', window.miEmpresaId).order('fecha', { ascending: false }).limit(30);
+    const { data } = await clienteSupabase.from('cierres_dia').select('*').eq('id_empresa', window.miEmpresaId).in('id_sucursal', CD.sucursales.map(s => s.id)).order('fecha', { ascending: false }).limit(30);
     const nom = {}; CD.sucursales.forEach(s => nom[s.id] = s.nombre);
     document.getElementById('cd-historial').innerHTML = (data || []).map(c => {
         const tot = Object.entries(c.totales || {}).map(([m, o]) => cdFmt(o.declarado, m)).join(' · ');

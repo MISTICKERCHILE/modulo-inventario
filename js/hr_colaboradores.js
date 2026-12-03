@@ -131,7 +131,8 @@ window.abrirModalNuevaFicha = async function() {
 
         // 3. Cargar Usuarios sin Ficha
         const fichasActuales = window.fichasMemoria.map(f => f.id_usuario);
-        const { data: usuariosEmpresa } = await clienteSupabase.from('usuarios_empresas').select('id_usuario, rol').eq('id_empresa', window.miEmpresaId);
+        const { data: usuariosEmpresa } = await clienteSupabase.from('usuarios_empresas').select('id_usuario, rol, sucursales').eq('id_empresa', window.miEmpresaId);
+        window.llavesUsuarios = {}; (usuariosEmpresa || []).forEach(u => window.llavesUsuarios[u.id_usuario] = u.sucursales || []);
         const { data: perfilesTodos } = await clienteSupabase.from('perfiles').select('id_usuario, nombre, apellido, email').eq('id_empresa', window.miEmpresaId);
 
         const usuariosSinFicha = usuariosEmpresa.filter(u => !fichasActuales.includes(u.id_usuario));
@@ -186,14 +187,21 @@ window.guardarFichaLaboral = async function(e) {
         id_usuario: document.getElementById('hr-select-usuario').value,
         cargo: document.getElementById('hr-ficha-cargo').value || null,
         tipo_contrato: document.getElementById('hr-ficha-contrato').value || null,
-        fecha_ingreso: document.getElementById('hr-ficha-ingreso').value || null,
-        sucursales: sucursalesArr.length > 0 ? sucursalesArr : null
+        fecha_ingreso: document.getElementById('hr-ficha-ingreso').value || null
+        // Las sucursales no van en la ficha: son la llave de acceso del usuario
+        // (usuarios_empresas). La base copia esa llave a la ficha.
     };
 
     const sueldoTxt = document.getElementById('hr-ficha-sueldo').value;
     const sueldo = sueldoTxt ? parseFloat(sueldoTxt) : null;
 
     try {
+        const { error: errLlave } = await clienteSupabase.rpc('asignar_sucursales_usuario', {
+            p_id_empresa: window.miEmpresaId,
+            p_id_usuario: document.getElementById('hr-select-usuario').value,
+            p_sucursales: sucursalesArr
+        });
+        if (errLlave) throw errLlave;
         let idDestino = idFicha;
         if (idFicha) {
             delete payload.id_usuario;
@@ -366,3 +374,9 @@ window.eliminarCargo = async function(id) {
         await window.cargarCargos();
     }
 };
+// Al elegir un usuario en una ficha nueva, marcamos las sucursales que ya tiene en su llave
+document.addEventListener('change', (e) => {
+    if (e.target.id !== 'hr-select-usuario') return;
+    const llave = (window.llavesUsuarios || {})[e.target.value] || [];
+    document.querySelectorAll('input[name="hr-checkbox-sucursal"]').forEach(cb => { cb.checked = llave.includes(cb.value); });
+});
