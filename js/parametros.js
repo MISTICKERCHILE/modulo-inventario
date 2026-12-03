@@ -369,14 +369,11 @@ window.guardarNuevoMetodoPago = async function() {
 }
 
 window.verificarMonedaExtranjera = function() {
-    const moneda = document.getElementById('select-mp-moneda').value;
+    const moneda = document.getElementById('select-mp-moneda')?.value;
     const divTasa = document.getElementById('div-tasa-cambio');
-    if (moneda !== 'CLP') {
-        divTasa.classList.remove('hidden');
-    } else {
-        divTasa.classList.add('hidden');
-        document.getElementById('input-mp-tasa').value = 1;
-    }
+    const extranjera = moneda && moneda !== 'CLP';
+    divTasa?.classList.toggle('hidden', !extranjera);
+    if (!extranjera) { const t = document.getElementById('input-mp-tasa'); if (t) t.value = 1; }
 }
 
 window.eliminarMetodoPago = async function(id) {
