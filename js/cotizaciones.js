@@ -418,11 +418,14 @@ function ddLeerLogo(inp) {
 }
 function ddQuitarLogo() { window._ddLogo = ''; document.getElementById('dd-logo-prev').innerHTML = '<span class="text-xs text-slate-400">Sin logo</span>'; }
 async function ddGuardar() {
+    if (window._ddGuardando) return;   // evita el doble clic en Guardar
     const g = (k) => document.getElementById('dd-' + k).value.trim();
     const datos = { logo: window._ddLogo || '', color: g('color'), iva_pct: parseFloat(g('iva_pct')) || 0, validez_dias: parseInt(g('validez_dias')) || 0 };
     ['razon_social', 'rut', 'giro', 'direccion', 'ciudad', 'telefono', 'correo', 'sitio_web', 'condiciones', 'pie'].forEach(k => datos[k] = g(k));
+    window._ddGuardando = true;
     const { error } = await clienteSupabase.rpc('guardar_datos_documentos', { p_id_empresa: window.miEmpresaId, p_datos: datos });
+    window._ddGuardando = false;
     if (error) return alert('No se pudo guardar: ' + error.message);
-    CZ.datos = datos; document.getElementById('modal-datos-doc').remove();
+    CZ.datos = datos; document.getElementById('modal-datos-doc')?.remove();
     alert('Datos guardados.');
 }
