@@ -21,6 +21,7 @@ window.cargarParametros = async function() {
     if (typeof cargarDestinatariosResumen === 'function') cargarDestinatariosResumen();
     if (typeof cargarVisibilidadMonitoreo === 'function') cargarVisibilidadMonitoreo();
     cargarAjusteStock();
+    if (typeof window.pintarFuncionesVentas === 'function') window.pintarFuncionesVentas();
     // -----------------------
 
     try {

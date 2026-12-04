@@ -28,7 +28,7 @@
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div><label class="block text-xs font-bold text-slate-500 mb-1">Día</label><input type="date" id="cd-fecha" onchange="cdCargarDia()" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
-            <div><label class="block text-xs font-bold text-slate-500 mb-1">¿Cómo vendes?</label>
+            <div id="cd-modo-bloque"><label class="block text-xs font-bold text-slate-500 mb-1">¿Cómo vendes?</label>
                 <select id="cd-modo" onchange="cdCargarDia()" class="w-full px-3 py-2 border rounded-lg bg-white text-sm"><option value="POS">Con POS de Buddy</option><option value="MANUAL">Declaro mis ventas</option></select></div>
         </div>
         <div id="cd-aviso" class="hidden rounded-lg p-3 text-sm font-bold"></div>

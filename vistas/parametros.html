@@ -154,10 +154,17 @@
         <div class="p-6 flex flex-col sm:flex-row gap-3">
             <button onclick="abrirAsistente('inicial', {manual:true})" class="px-4 py-3 rounded-lg border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 font-bold text-sm text-slate-700 text-left">🏢 Datos de la empresa<span class="block text-xs font-normal text-slate-500">Negocio, rubro, monedas y sucursales</span></button>
             <button onclick="abrirDatosDocumentos()" class="px-4 py-3 rounded-lg border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 font-bold text-sm text-slate-700 text-left">📄 Logo y datos para documentos<span class="block text-xs font-normal text-slate-500">Aparecen en tus cotizaciones en PDF</span></button>
-            <button onclick="abrirAsistente('ventas', {manual:true})" class="px-4 py-3 rounded-lg border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 font-bold text-sm text-slate-700 text-left">💰 Cómo vendo<span class="block text-xs font-normal text-slate-500">POS, cotizaciones, pedidos y reservas</span></button>
+            <button onclick="abrirAsistente('ventas', {manual:true})" class="px-4 py-3 rounded-lg border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50 font-bold text-sm text-slate-700 text-left">💰 Cómo vendo<span class="block text-xs font-normal text-slate-500">Asistente: POS, cotizaciones, pedidos y reservas</span></button>
         </div>
     </div>
     <div class="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
+        <div class="px-6 py-4 border-b border-slate-200 bg-slate-50">
+            <h3 class="text-lg font-bold text-slate-900">Funciones de Ventas</h3>
+            <p class="text-xs text-slate-500 mt-1">Enciende solo lo que tu empresa usa. Lo apagado desaparece del menú, del dashboard y de Inicio para todo el equipo. Tu información no se borra.</p>
+        </div>
+        <div id="lista-funciones-ventas" class="p-6 grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </div>
+    <div data-cfg="pos" class="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
         <div class="px-6 py-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
             <div>
                 <h3 class="text-lg font-bold text-slate-900">Ajustes Generales del POS</h3>
@@ -178,7 +185,7 @@
         </div>
     </div>
 
-    <div id="card-vis-monitoreo" class="hidden bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
+    <div id="card-vis-monitoreo" data-cfg="monitoreo" class="hidden bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
         <div class="px-6 py-4 border-b border-slate-200 bg-slate-50">
             <h3 class="text-lg font-bold text-slate-900">Mesa de monitoreo: quién la ve</h3>
             <p class="text-xs text-slate-500 mt-1">Elige, panel por panel, qué roles del equipo pueden verlo. El dueño y los administradores siempre ven todo.</p>

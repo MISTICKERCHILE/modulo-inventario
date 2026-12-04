@@ -152,10 +152,12 @@ window.cargarCardCobros = async function () {
         clienteSupabase.from('cuentas_por_cobrar').select('*').eq('id_empresa', window.miEmpresaId).neq('estado', 'Pagada').order('created_at', { ascending: false }),
         clienteSupabase.from('cotizaciones').select('*').eq('id_empresa', window.miEmpresaId).in('estado', ['borrador', 'enviada']).gte('fecha_vencimiento', hoy).order('created_at', { ascending: false })
     ]);
+    const conCotiz = typeof window.funcionVentasActiva !== 'function' || window.funcionVentasActiva('cotizaciones');
+    if (!conCotiz) window.cbModoCard = 'cuentas';
     const lista = window.cbModoCard === 'cuentas' ? (cu.data || []).filter(c => cbSaldo(c) > 0) : (co.data || []);
     const val = (x) => window.cbModoCard === 'cuentas' ? cbSaldo(x) : Number(x.total);
     const tot = {}; lista.forEach(x => tot[x.moneda] = (tot[x.moneda] || 0) + val(x));
-    document.getElementById('dv-cobros-tabs').innerHTML = [['cuentas', 'Por cobrar'], ['cotizaciones', 'Cotizaciones']].map(([k, t]) =>
+    document.getElementById('dv-cobros-tabs').innerHTML = (conCotiz ? [['cuentas', 'Por cobrar'], ['cotizaciones', 'Cotizaciones']] : []).map(([k, t]) =>
         `<button onclick="event.stopPropagation(); window.cbModoCard='${k}'; cargarCardCobros()" class="px-3 py-1 rounded-full text-xs font-bold ${window.cbModoCard === k ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-600'}">${t}</button>`).join('');
     document.getElementById('dv-cobros-total').innerText = lista.length;
     document.getElementById('dv-cobros-montos').innerHTML = Object.entries(tot).map(([m, v]) => `<span class="block">${cbFmt(v, m)}</span>`).join('') || '<span class="text-slate-400">Nada pendiente</span>';

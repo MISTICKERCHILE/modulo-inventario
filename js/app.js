@@ -637,6 +637,26 @@ window.cambiarVista = async function(vista) {
     }
     // 👆 FIN DEL GUARDIA
 
+    // Guardia de funciones de Ventas: lo que la empresa apagó no se abre ni por enlace
+    const funcionVista = (window.FUNCION_POR_VISTA || {})[vista];
+    if (funcionVista && typeof window.funcionVentasActiva === 'function' && !window.funcionVentasActiva(funcionVista)) {
+        localStorage.setItem('pantalla_actual', 'dashboard_ventas');
+        const esAdminF = ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+        main.innerHTML = `
+            <div class="flex flex-col items-center justify-center h-full text-center space-y-4 px-4">
+                <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18.36 6.64A9 9 0 1 1 5.64 6.64M12 2v10"/></svg>
+                </div>
+                <h2 class="text-2xl font-black text-slate-800">Esta función no está activa</h2>
+                <p class="text-slate-500 max-w-md">Tu empresa no usa esta parte de Ventas.${esAdminF ? ' Puedes encenderla en Parámetros → Funciones de Ventas.' : ' Si la necesitas, pídesela al Dueño o Administrador.'}</p>
+                <div class="flex gap-3">
+                    <button onclick="cambiarVista('dashboard_ventas')" class="px-5 py-2.5 rounded-lg border border-slate-200 bg-white font-bold text-sm text-slate-700 hover:bg-slate-50">Volver a Ventas</button>
+                    ${esAdminF ? `<button onclick="cambiarVista('parametros')" class="px-5 py-2.5 rounded-lg bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700">Ir a Parámetros</button>` : ''}
+                </div>
+            </div>`;
+        return;
+    }
+
     // Si pasó el peaje, ponemos el loader y cargamos la vista normal
     main.innerHTML = `
         <div class="flex flex-col h-full items-center justify-center space-y-4 transition-opacity duration-300">
@@ -666,12 +686,14 @@ window.cambiarVista = async function(vista) {
         if (!response.ok) throw new Error('Vista no encontrada');
         const html = await response.text();
         main.innerHTML = html;
+        if (typeof window.aplicarConfigVentas === 'function') window.aplicarConfigVentas();
         
         // AUTO-ARRANQUE DEPENDIENDO DE LA VISTA
         if(vista === 'home' && typeof window.cargarHome === 'function') window.cargarHome();
         if(vista === 'dashboard_ventas' && typeof window.aplicarConfigVentas === 'function') { window.aplicarConfigVentas(); window.revisarAsistenteVentas(); }
         if(vista === 'dashboard_ventas' && typeof window.cargarVentasVivo === 'function') window.cargarVentasVivo();
         if(vista === 'dashboard_ventas' && typeof window.cargarCardCobros === 'function') window.cargarCardCobros();
+        if(vista === 'dashboard_ventas' && typeof window.cargarCierresHoy === 'function') window.cargarCierresHoy();
         if(vista === 'cuentas_cobrar' && typeof window.cargarCuentasCobrar === 'function') window.cargarCuentasCobrar();
         if(vistasCompras.includes(vista) && typeof window.cargarCompras === 'function') window.cargarCompras({ compras: 'resumen', compras_gastos: 'gastos', compras_pagar: 'pagar', compras_conciliacion: 'conciliacion', compras_proyeccion: 'proyeccion', compras_cuentas: 'cuentas', compras_organizacion: 'organizacion', compras_categorias: 'categorias' }[vista]);
         if(vista === 'dashboard' && typeof window.cargarDashboard === 'function') window.cargarDashboard();
