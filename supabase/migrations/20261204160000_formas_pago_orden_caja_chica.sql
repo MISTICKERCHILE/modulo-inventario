@@ -1,0 +1,7 @@
+-- Aplicada vía MCP (formas_pago_orden_caja_chica):
+-- * metodos_pago.orden + ordenar_metodos_pago(p_id_empresa, p_ids) para Dueño/Admin.
+-- * resumen_dia_pos ordena por orden, nombre.
+-- * cierres_dia.caja_chica / caja_chica_detalle y cerrar_dia(..., p_caja_chica, p_caja_chica_detalle):
+--   efectivo gastado en compras de la empresa durante el día (no afecta el cuadre;
+--   se resta del efectivo declarado para saber cuánto efectivo queda).
+-- El SQL completo está en el historial de migraciones de Supabase.
