@@ -52,3 +52,33 @@ function vvPintar() {
     const act = window._vvDatos.actualizado ? new Date(window._vvDatos.actualizado).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : '';
     document.getElementById('dv-vivo-nota').innerText = `Comparado con ${VV_TXT[p][1]}. Actualizado ${act}.`;
 }
+
+// ==========================================================
+// CIERRE DE HOY: estado del cierre en cada sucursal de la persona (según su llave)
+// ==========================================================
+window.cargarCierresHoy = async function () {
+    const cont = document.getElementById('dv-cierres-lista'); if (!cont) return;
+    const [mis, em] = await Promise.all([
+        clienteSupabase.rpc('mis_sucursales', { p_id_empresa: window.miEmpresaId }),
+        clienteSupabase.from('empresas').select('zona_horaria').eq('id', window.miEmpresaId).maybeSingle()
+    ]);
+    const ids = mis.data || [];
+    if (!ids.length) { cont.innerHTML = '<p class="text-sm text-slate-400 italic">No tienes sucursales asignadas.</p>'; return; }
+    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: em.data?.zona_horaria || 'America/Santiago' });
+    const [{ data: suc }, { data: cierres }] = await Promise.all([
+        clienteSupabase.from('sucursales').select('id, nombre').in('id', ids).order('nombre'),
+        clienteSupabase.from('cierres_dia').select('id_sucursal, cuadrado').eq('fecha', hoy).in('id_sucursal', ids)
+    ]);
+    const porSuc = {}; (cierres || []).forEach(c => porSuc[c.id_sucursal] = c);
+    const lista = suc || [];
+    const cerradas = lista.filter(s => porSuc[s.id]).length;
+    document.getElementById('dv-cierres-resumen').innerText = `${cerradas} de ${lista.length} ${lista.length === 1 ? 'sucursal cerrada' : 'sucursales cerradas'}`;
+    cont.innerHTML = lista.map(s => {
+        const c = porSuc[s.id];
+        const pill = !c ? ['Pendiente', 'bg-amber-50 text-amber-700']
+            : c.cuadrado ? ['Cerrada', 'bg-emerald-50 text-emerald-700'] : ['Cerrada con diferencia', 'bg-red-50 text-red-700'];
+        return `<button onclick="window.cdSucursalInicial='${vvEsc(s.id)}'; cambiarVista('cierre_dia')" class="w-full flex justify-between items-center gap-2 text-sm px-3 py-2 rounded-lg border border-slate-100 hover:border-emerald-300 hover:bg-emerald-50/40 transition-colors">
+            <span class="truncate text-slate-700 font-medium">${vvEsc(s.nombre)}</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${pill[1]}">${pill[0]}</span></button>`;
+    }).join('');
+};

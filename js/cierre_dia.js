@@ -20,16 +20,22 @@ window.cargarCierreDia = async function () {
     document.getElementById('cd-fecha').value = CD.hoy;
     document.getElementById('cd-fecha').max = CD.hoy;
     const c = window.configVentas;
-    document.getElementById('cd-modo').value = (!c || c.canal !== 'importacion') ? 'POS' : 'MANUAL';
+    // Sin POS solo se puede declarar; con POS se elige
+    const conPos = typeof window.funcionVentasActiva === 'function' ? window.funcionVentasActiva('pos') : (!c || c.canal !== 'importacion');
+    document.getElementById('cd-modo').value = (conPos && (!c || c.canal !== 'importacion')) ? 'POS' : 'MANUAL';
+    document.getElementById('cd-modo-bloque').classList.toggle('hidden', !conPos);
     document.getElementById('cd-responsable').value = '';
     document.getElementById('cd-comentario').value = '';
     document.getElementById('cd-cambiar').classList.toggle('hidden', CD.sucursales.length < 2);
     document.getElementById('cd-sin-acceso').classList.toggle('hidden', CD.sucursales.length > 0);
     cdCargarHistorial();
 
+    const inicial = window.cdSucursalInicial; window.cdSucursalInicial = null;
     if (CD.sucursales.length === 0) {
         document.getElementById('cd-elegir').classList.add('hidden');
         document.getElementById('cd-panel').classList.add('hidden');
+    } else if (inicial && CD.sucursales.some(x => x.id === inicial)) {
+        await cdElegirSucursal(inicial);   // viene desde el dashboard
     } else if (CD.sucursales.length === 1) {
         await cdElegirSucursal(CD.sucursales[0].id);   // una sola: entra directo
     } else {

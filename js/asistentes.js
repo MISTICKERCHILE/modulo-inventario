@@ -49,6 +49,10 @@ window.cargarConfigAsistentes = async function () {
         window.configVentas = (data && data.estado === 'completado') ? data.respuestas : null;
     } catch (e) { /* sin configuración: se muestra todo */ }
     window.aplicarConfigVentas();
+    // Si quedó abierta una pantalla de una función apagada (ej. al recargar), la cerramos
+    const actual = localStorage.getItem('pantalla_actual');
+    const fn = window.FUNCION_POR_VISTA[actual];
+    if (fn && !window.funcionVentasActiva(fn)) window.cambiarVista('dashboard_ventas');
 
     // Empresas nuevas (menos de 30 días) ven el asistente inicial una vez
     if (!puedeConfigurar()) return;
@@ -62,21 +66,94 @@ window.cargarConfigAsistentes = async function () {
     } catch (e) { /* no bloquea */ }
 }
 
-// ---------- Adaptar menú y dashboard de Ventas ----------
-window.aplicarConfigVentas = function () {
-    const c = window.configVentas;
+// ---------- Funciones de Ventas: qué partes del módulo usa la empresa ----------
+// Se guardan en respuestas.funciones del asistente de Ventas. Si la empresa aún no
+// las eligió una por una, se deducen de lo que respondió en el asistente.
+window.FUNCIONES_VENTAS = [
+    ['pos',          'Punto de Venta (POS)',       'Vender desde Buddy: caja, turnos y boletas.'],
+    ['importacion',  'Importar ventas',            'Subir las ventas que registras en otro sistema.'],
+    ['cobros',       'Cobros y cuentas abiertas',  'Notas, ventas a crédito y convenios por cobrar.'],
+    ['cotizaciones', 'Cotizaciones',               'Preparar y enviar cotizaciones en PDF.'],
+    ['agenda',       'Agenda de trabajo',          'Pedidos, reservas e instalaciones con fecha.'],
+    ['monitoreo',    'Mesa de monitoreo',          'Paneles para seguir indicadores del negocio.'],
+    ['descargas',    'Descargas',                  'Exportar ventas y cierres a planilla.']
+];
+
+function funcionesDesdeAsistente(c) {
     const agenda = Array.isArray(c?.agenda) ? c.agenda.filter(a => a !== 'ninguno') : null;
-    const visible = {
-        pos:           !c || c.canal !== 'importacion',
-        importacion:   !c || c.canal !== 'pos',
-        cotizaciones:  !c || c.cotizaciones !== 'no',
-        agenda:        !c || (agenda && agenda.length > 0),
-        cotizacionesOAgenda: !c || c.cotizaciones !== 'no' || (agenda && agenda.length > 0)
+    return {
+        pos:          !c || c.canal !== 'importacion',
+        importacion:  !c || c.canal !== 'pos',
+        cotizaciones: !c || c.cotizaciones !== 'no',
+        agenda:       !c || !agenda || agenda.length > 0
     };
+}
+
+window.funcionesVentas = function () {
+    const c = window.configVentas;
+    const base = { pos: true, importacion: true, cobros: true, cotizaciones: true, agenda: true, monitoreo: true, descargas: true };
+    return { ...base, ...funcionesDesdeAsistente(c), ...((c && c.funciones) || {}) };
+}
+
+// ¿Está encendida? (clave de FUNCIONES_VENTAS o 'cotizacionesOAgenda')
+window.funcionVentasActiva = function (clave) {
+    const f = window.funcionesVentas();
+    if (clave === 'cotizacionesOAgenda') return f.cotizaciones || f.agenda;
+    return f[clave] !== false;
+}
+
+// Vistas que dependen de una función (para el guardia de cambiarVista)
+window.FUNCION_POR_VISTA = {
+    ventas: 'pos', importar_ventas: 'importacion', cuentas_cobrar: 'cobros',
+    cotizaciones: 'cotizacionesOAgenda', agenda: 'agenda', monitoreo: 'monitoreo', descargas: 'descargas'
+};
+
+// ---------- Aplicar en pantalla: menú, Inicio, dashboard, Parámetros ----------
+window.aplicarConfigVentas = function () {
     document.querySelectorAll('[data-cfg]').forEach(el => {
-        const ok = visible[el.dataset.cfg] !== false;
-        el.classList.toggle('cfg-oculto', !ok);
+        el.classList.toggle('cfg-oculto', !window.funcionVentasActiva(el.dataset.cfg));
     });
+    // Un grupo sin nada encendido no se muestra
+    document.querySelectorAll('[data-cfg-grupo]').forEach(g => {
+        const items = g.querySelectorAll('[data-cfg-item]');
+        const alguno = Array.from(items).some(el => !el.classList.contains('cfg-oculto'));
+        g.classList.toggle('cfg-oculto', items.length > 0 && !alguno);
+    });
+}
+
+// ---------- Panel "Funciones de Ventas" en Parámetros (Dueño/Admin) ----------
+window.pintarFuncionesVentas = function () {
+    const cont = document.getElementById('lista-funciones-ventas');
+    if (!cont) return;
+    const f = window.funcionesVentas();
+    cont.innerHTML = window.FUNCIONES_VENTAS.map(([k, t, d]) => `
+        <div class="flex items-center justify-between gap-4 p-4 border border-slate-200 rounded-lg bg-white">
+            <div>
+                <p class="font-bold text-sm text-slate-800">${esc(t)}</p>
+                <p class="text-xs text-slate-500 mt-1">${esc(d)}</p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input type="checkbox" ${f[k] ? 'checked' : ''} ${puedeConfigurar() ? '' : 'disabled'} onchange="guardarFuncionVentas('${k}', this.checked, this)" class="sr-only peer">
+                <div class="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-emerald-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
+            </label>
+        </div>`).join('');
+}
+
+window.guardarFuncionVentas = async function (clave, activo, input) {
+    if (!puedeConfigurar()) return;
+    const previa = window.configVentas;
+    const respuestas = { ...(previa || {}), funciones: { ...window.funcionesVentas(), [clave]: activo } };
+    input.disabled = true;
+    const { error } = await clienteSupabase.rpc('guardar_asistente', {
+        p_id_empresa: window.miEmpresaId, p_asistente: 'ventas', p_estado: 'completado', p_respuestas: respuestas
+    });
+    input.disabled = false;
+    if (error) {
+        input.checked = !activo;
+        return alert('No se pudo guardar: ' + (error.message || ''));
+    }
+    window.configVentas = respuestas;
+    window.aplicarConfigVentas();
 }
 
 // ---------- Motor ----------
@@ -223,6 +300,10 @@ async function guardarAsistente(estado) {
     try {
         const respuestas = estado === 'completado' ? { ...r } : {};
         if (respuestas.tipo_sucursales !== 'varias') delete respuestas.sucursales;
+        if (id === 'ventas' && estado === 'completado') {
+            // Lo que se responde en el asistente manda; el resto de funciones se conserva
+            respuestas.funciones = { ...((window.configVentas && window.configVentas.funciones) || {}), ...funcionesDesdeAsistente(respuestas) };
+        }
         const { error } = await clienteSupabase.rpc('guardar_asistente', {
             p_id_empresa: window.miEmpresaId, p_asistente: id, p_estado: estado, p_respuestas: respuestas
         });
@@ -239,6 +320,7 @@ async function guardarAsistente(estado) {
         if (id === 'ventas') {
             window.configVentas = estado === 'completado' ? respuestas : null;
             window.aplicarConfigVentas();
+            window.pintarFuncionesVentas();
         }
         if (id === 'inicial' && estado === 'completado' && typeof window.cargarDatosSelects === 'function') window.cargarDatosSelects();
         if (irAEquipo) window.cambiarVista('empresas');
