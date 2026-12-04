@@ -9,7 +9,7 @@ const paEsAdminRol = (r) => /admin|due[nñ]o/i.test(r || '');
 // En el POS el cajero opera con la sesión del negocio: si hay un cajero activo sin rol de admin, se exige el PIN de un admin.
 function paNecesitaPin() {
     if (window.cajeroActivo) return !paEsAdminRol(window.cajeroActivo.rol);
-    return !['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+    return !['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
 }
 function paModal(html) {
     let m = document.getElementById('modal-pa');

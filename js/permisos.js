@@ -41,7 +41,7 @@ window.cargarPermisos = async function () {
 // Sin permisos cargados (o Dueño) se muestra todo
 window.tienePermiso = function (clave) {
     if (!clave) return true;
-    if (window.miRol === 'Dueño' || window.miRol === 'Administrador Supremo') return true;
+    if (window.miRol === 'Dueño' || window.miRol === 'Administrador Supremo' || window.miRol === 'Soporte') return true;
     const p = window.PERMISOS.mios;
     return !p || p.has(clave);
 };

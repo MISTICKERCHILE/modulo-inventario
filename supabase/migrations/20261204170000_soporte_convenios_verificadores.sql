@@ -1,0 +1,8 @@
+-- Aplicadas vía MCP (rol_soporte, rol_soporte_creador, cierre_incluye_convenios,
+-- cierre_verificadores, cierre_verificadores_fix_alias):
+-- * Rol "Soporte" (tabla usuarios_soporte): acceso de Dueño a todas las empresas;
+--   _sincronizar_soporte() y trigger en empresas para las nuevas. No se cambia ni se quita desde la empresa.
+-- * resumen_dia_pos incluye formas de pago tipo CREDITO (convenios) en el cierre.
+-- * cierre_verificadores (formas | efectivo), guardar_verificador, ocultar_verificador,
+--   cierres_dia.verificaciones y cerrar_dia(..., p_verificaciones).
+-- El SQL completo está en el historial de migraciones de Supabase.

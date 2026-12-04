@@ -23,7 +23,7 @@ let IV = null;   // estado de la importación en curso
 
 const ivEsc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ivNorm = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-const ivAdmin = () => ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+const ivAdmin = () => ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
 
 // ---------- Entrada ----------
 window.cargarImportarVentas = async function () {

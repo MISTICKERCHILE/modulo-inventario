@@ -4,7 +4,7 @@
 // El PDF NO lleva ninguna marca de Buddy.
 // ==========================================================
 const CZ = { lista: [], id: null, estado: 'borrador', bloqueada: false, clientes: [], productos: [], datos: {}, monedas: ['CLP'], clienteId: null, items: [] };
-const czAdmin = () => ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+const czAdmin = () => ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
 const czEsc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const czDec = (m) => ['CLP', 'COP', 'PYG', 'JPY'].includes(m) ? 0 : 2;
 const czFmt = (n, m) => (m || 'CLP') + ' ' + Number(n || 0).toLocaleString('es-CL', { minimumFractionDigits: czDec(m), maximumFractionDigits: czDec(m) });

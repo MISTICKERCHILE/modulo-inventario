@@ -9,7 +9,7 @@ const DS_COLS = {
 };
 const DS = { sucursales: [], orden: [], activas: new Set(), tz: 'America/Santiago' };
 const dsEsc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const dsAdmin = () => ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+const dsAdmin = () => ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
 const dsFecha = (d) => { const [y, m, dd] = String(d).slice(0, 10).split('-'); return `${dd}-${m}-${y}`; };
 const dsLabel = (tipo, k) => (DS_COLS[tipo].find(c => c[0] === k) || [k, k])[1];
 

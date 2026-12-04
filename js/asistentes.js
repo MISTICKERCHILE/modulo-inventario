@@ -39,7 +39,7 @@ window.configVentas = null;      // respuestas del asistente de Ventas (null = m
 let _asist = null;               // estado del asistente abierto
 
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const puedeConfigurar = () => ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+const puedeConfigurar = () => ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
 
 // ---------- Carga inicial al entrar a la empresa ----------
 window.cargarConfigAsistentes = async function () {

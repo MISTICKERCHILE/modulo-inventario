@@ -45,6 +45,8 @@ window.cargarCierreDia = async function () {
     const ids = mis.data || [];
     const su = ids.length ? await clienteSupabase.from('sucursales').select('id, nombre').in('id', ids).order('nombre') : { data: [] };
     CD.sucursales = su.data || [];
+    const vr = await clienteSupabase.from('cierre_verificadores').select('*').eq('id_empresa', window.miEmpresaId).eq('activo', true).order('orden');
+    CD.verificadores = vr.data || [];
     CD.tz = (em.data && em.data.zona_horaria) || 'America/Santiago';
     const jr = await clienteSupabase.rpc('jornada_actual', { p_id_empresa: window.miEmpresaId });
     CD.hoy = jr.data || new Date().toLocaleDateString('en-CA', { timeZone: CD.tz });   // jornada (respeta la hora de corte)
@@ -148,12 +150,29 @@ async function cdCargarDia() {
     cdPintarCerrado(verResumen ? CD.estado.cierre : null);
     CD.bloqueado = CD.estado.futuro || (CD.cerrado && !CD.corrigiendo) || (!CD.cerrado && CD.estado.vencido)
         || (modo === 'POS' && data.turnos_abiertos > 0);
-    document.getElementById('cd-cuerpo').innerHTML = CD.metodos.length ? CD.metodos.map((m, i) => `
+    // Convenios (crédito interno) van en un bloque aparte: suman al total del día, no al efectivo
+    const filaMetodo = (m, i) => `
         <div class="grid grid-cols-1 md:grid-cols-4 gap-2 items-center border border-slate-200 rounded-lg p-3">
             <div class="font-bold text-slate-800">${cdEsc(m.nombre)} <span class="text-[10px] text-slate-400">${cdEsc(m.moneda)}</span></div>
             <div class="text-sm text-slate-500">${modo === 'POS' ? `Sistema: <b class="text-slate-800">${cdFmt(m.sistema, m.moneda)}</b> <span class="text-xs">(${m.n} ventas)</span>` : ''}</div>
             ${cdMontoInput('cd-decl-' + i, m.moneda, 'md:col-span-2')}
-        </div>`).join('') : '<p class="text-sm text-slate-400">No hay formas de pago para esta sucursal. Créalas en Parámetros.</p>';
+        </div>`;
+    const esConvenio = (m) => String(m.tipo || '').toUpperCase() === 'CREDITO';
+    const normales = CD.metodos.map((m, i) => [m, i]).filter(([m]) => !esConvenio(m));
+    const convenios = CD.metodos.map((m, i) => [m, i]).filter(([m]) => esConvenio(m));
+    document.getElementById('cd-cuerpo').innerHTML = CD.metodos.length
+        ? normales.map(([m, i]) => filaMetodo(m, i)).join('')
+          + (convenios.length ? `<div class="pt-2"><p class="text-sm font-bold text-slate-700">Ventas por cobrar (convenios)</p>
+               <p class="text-xs text-slate-500 mb-2">Ventas del día que se cobran después. Suman al total del día, pero no al efectivo.</p>
+               <div class="space-y-3">${convenios.map(([m, i]) => filaMetodo(m, i)).join('')}</div></div>` : '')
+        : '<p class="text-sm text-slate-400">No hay formas de pago para esta sucursal. Créalas en Parámetros.</p>';
+    document.getElementById('cd-verif-bloque').classList.toggle('hidden', !(CD.verificadores || []).length);
+    document.getElementById('cd-verif').innerHTML = (CD.verificadores || []).map(v => `
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
+            <div class="font-bold text-sm text-slate-800">${cdEsc(v.nombre)}</div>
+            ${cdMontoInput('cd-vf-' + v.id, 'CLP', '')}
+            <div id="cd-vf-res-${v.id}" class="md:col-span-2 text-xs text-slate-500"></div>
+        </div>`).join('');
     if (CD.corrigiendo) cdPrecargar(CD.estado.cierre);
     cdRecalcular();
 }
@@ -183,7 +202,17 @@ function cdPintarCerrado(c) {
                 <div class="flex justify-between px-3 py-2"><span class="text-slate-600">Efectivo del día</span><span class="font-bold tabular-nums">${cdFmt(efe)}</span></div>
                 <div class="flex justify-between px-3 py-2"><span class="text-slate-600">Caja chica <span class="text-xs text-slate-400">${cdEsc(c.caja_chica_detalle || '')}</span></span><span class="font-bold tabular-nums text-orange-600">${cdFmt(-c.caja_chica)}</span></div>
                 <div class="flex justify-between px-3 py-2 bg-slate-50"><span class="font-bold text-slate-700">Efectivo que queda</span><span class="font-black tabular-nums">${cdFmt(efe - c.caja_chica)}</span></div></div>`; })() : ''}
+        ${cdHtmlVerificaciones(c)}
         ${c.comentario ? `<p class="text-xs text-slate-500">Comentario: ${cdEsc(c.comentario)}</p>` : ''}`;
+}
+
+function cdHtmlVerificaciones(c) {
+    const v = c.verificaciones || [];
+    if (!v.length) return '';
+    return `<div class="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100 text-sm">
+        <p class="px-3 py-2 text-[10px] font-bold text-slate-400 uppercase">Verificadores</p>
+        ${v.map(x => `<div class="flex justify-between gap-2 px-3 py-2"><span class="text-slate-600">${cdEsc(x.nombre)}</span>
+            <span class="tabular-nums">${cdFmt(x.contado)} <span class="text-xs ${Number(x.diferencia) ? 'text-red-600 font-bold' : 'text-emerald-600'}">${Number(x.diferencia) ? 'dif. ' + cdFmt(x.diferencia) : 'coincide'}</span></span></div>`).join('')}</div>`;
 }
 
 // Corrección: el formulario parte con los montos del cierre guardado
@@ -201,9 +230,11 @@ function cdPrecargar(c) {
     document.getElementById('cd-comentario').value = c.comentario || '';
     document.getElementById('cd-caja-chica').value = Number(c.caja_chica) ? fmt(c.caja_chica) : '';
     document.getElementById('cd-caja-chica-detalle').value = c.caja_chica_detalle || '';
+    (c.verificaciones || []).forEach(v => { const el = document.getElementById('cd-vf-' + v.id_verificador); if (el && v.contado != null) el.value = fmt(v.contado); });
 }
 
 function cdLimpiarCampos() {
+    document.querySelectorAll('[id^="cd-vf-"]').forEach(el => { if (el.tagName === 'INPUT') el.value = ''; });
     ['cd-total-dia', 'cd-comentario', 'cd-motivo', 'cd-caja-chica', 'cd-caja-chica-detalle'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     CD.otros = []; cdPintarOtros();
 }
@@ -250,6 +281,15 @@ function cdRecalcular() {
     if (ef) ef.innerHTML = [['Efectivo del día', efectivo, 'text-slate-800'], ['Caja chica', -caja, 'text-orange-600'], ['Efectivo que queda', efectivo - caja, efectivo - caja < 0 ? 'text-red-600' : 'text-emerald-700']]
         .map(([t, v, c]) => `<div class="bg-slate-50 rounded-lg px-3 py-2"><p class="text-[10px] font-bold text-slate-500 uppercase">${t}</p><p class="font-black tabular-nums ${c}">${cdFmt(v)}</p></div>`).join('');
     CD.cajaChica = caja;
+    (CD.verificadores || []).forEach(v => {
+        const el = document.getElementById('cd-vf-' + v.id), res = document.getElementById('cd-vf-res-' + v.id);
+        if (!el || !res) return;
+        const esperado = v.tipo === 'efectivo' ? efectivo - caja
+            : filas.filter(f => (v.metodos || []).includes(f.id_metodo_pago)).reduce((a, f) => a + f.declarado, 0);
+        if (!el.value.trim()) { res.innerHTML = `Debería ser <b class="text-slate-700">${cdFmt(esperado)}</b>`; return; }
+        const dif = cdNum(el.value) - esperado;
+        res.innerHTML = `Debería ser ${cdFmt(esperado)} · ` + (dif === 0 ? '<b class="text-emerald-600">Coincide</b>' : `<b class="text-red-600">Diferencia ${cdFmt(dif)}</b>`);
+    });
 
     const r = document.getElementById('cd-resultado');
     r.innerHTML = (cuadra ? '✅ Cuadra en 0.<br>' : '⚠️ No cuadra en 0.<br>') + html;
@@ -278,7 +318,8 @@ async function cdCerrar() {
         p_total_dia: modo === 'MANUAL' ? cdNum(document.getElementById('cd-total-dia').value) : null,
         p_otros: otros.map(o => ({ id_metodo_pago: o.id_metodo_pago, monto: o.monto, motivo: o.motivo.trim() })),
         p_motivo: motivo || null,
-        p_caja_chica: CD.cajaChica || 0, p_caja_chica_detalle: cajaDet || null });
+        p_caja_chica: CD.cajaChica || 0, p_caja_chica_detalle: cajaDet || null,
+        p_verificaciones: (CD.verificadores || []).map(v => ({ id_verificador: v.id, contado: (document.getElementById('cd-vf-' + v.id)?.value || '').trim() ? cdNum(document.getElementById('cd-vf-' + v.id).value) : null })).filter(v => v.contado !== null) });
     if (error) return alert('No se pudo cerrar: ' + error.message);
     let correo = '';
     try {
@@ -295,24 +336,116 @@ async function cdCerrar() {
     await cdCargarDia(); cdCargarHistorial();
 }
 
-async function cdCargarHistorial() {
-    const { data } = await clienteSupabase.from('cierres_dia').select('*').eq('id_empresa', window.miEmpresaId).eq('vigente', true).in('id_sucursal', CD.sucursales.map(s => s.id)).order('fecha', { ascending: false }).limit(30);
-    const nom = {}; CD.sucursales.forEach(s => nom[s.id] = s.nombre);
-    document.getElementById('cd-historial').innerHTML = (data || []).map(c => {
-        const tot = Object.entries(c.totales || {}).map(([m, o]) => cdFmt(o.declarado, m)).join(' · ');
-        const corr = c.version > 1 ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-bold" title="${cdEsc(c.motivo_correccion || '')}">Corregido v${c.version}</span>` : '';
-        return `<tr><td class="px-3 py-2 font-bold whitespace-nowrap">${cdFecha(c.fecha)}${corr}</td><td class="px-3 py-2">${cdEsc(nom[c.id_sucursal] || '')}</td><td class="px-3 py-2 text-slate-500">${c.modo === 'POS' ? 'POS' : 'Declarado'}</td>
-            <td class="px-3 py-2">${cdEsc(c.responsable)}</td><td class="px-3 py-2 text-right">${tot}</td>
-            <td class="px-3 py-2 text-center" title="${cdEsc(c.comentario || '')}">${c.cuadrado ? '<span class="text-emerald-600 font-bold">Cuadrado</span>' : '<span class="text-red-600 font-bold">Con diferencia</span>'}</td></tr>`;
-    }).join('') || '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Aún no hay cierres.</td></tr>';
+// ---------- Historial: filtros, detalle y descarga ----------
+const cdISO = (d) => d.toISOString().slice(0, 10);
+function cdRangoHist() {
+    const p = document.getElementById('cd-h-periodo')?.value || 'ultimos';
+    const d1 = document.getElementById('cd-h-desde').value || CD.hoy, d2 = document.getElementById('cd-h-hasta').value || CD.hoy;
+    if (p === 'ultimos') return null;
+    const base = new Date(d1 + 'T12:00:00');
+    if (p === 'dia') return [d1, d1];
+    if (p === 'semana') { const ini = new Date(base); ini.setDate(base.getDate() - ((base.getDay() + 6) % 7)); const fin = new Date(ini); fin.setDate(ini.getDate() + 6); return [cdISO(ini), cdISO(fin)]; }
+    if (p === 'mes') { const ini = new Date(base.getFullYear(), base.getMonth(), 1, 12), fin = new Date(base.getFullYear(), base.getMonth() + 1, 0, 12); return [cdISO(ini), cdISO(fin)]; }
+    return d1 <= d2 ? [d1, d2] : [d2, d1];
 }
+window.cdHistPeriodo = function () {
+    const p = document.getElementById('cd-h-periodo').value;
+    document.getElementById('cd-h-desde-b').classList.toggle('hidden', p === 'ultimos');
+    document.getElementById('cd-h-hasta-b').classList.toggle('hidden', p !== 'rango');
+    document.getElementById('cd-h-desde-l').innerText = p === 'rango' ? 'Desde' : p === 'dia' ? 'Día' : 'Cualquier día de ' + (p === 'semana' ? 'la semana' : 'el mes');
+    if (!document.getElementById('cd-h-desde').value) document.getElementById('cd-h-desde').value = CD.hoy;
+    if (!document.getElementById('cd-h-hasta').value) document.getElementById('cd-h-hasta').value = CD.hoy;
+    cdCargarHistorial();
+};
+
+async function cdBuscarHistorial() {
+    const sel = document.getElementById('cd-h-suc');
+    if (sel && !sel.options.length) sel.innerHTML = '<option value="">Todas</option>' + CD.sucursales.map(s => `<option value="${s.id}">${cdEsc(s.nombre)}</option>`).join('');
+    const suc = sel?.value;
+    let q = clienteSupabase.from('cierres_dia').select('*').eq('id_empresa', window.miEmpresaId).eq('vigente', true)
+        .in('id_sucursal', suc ? [suc] : CD.sucursales.map(s => s.id)).order('fecha', { ascending: false });
+    const r = cdRangoHist();
+    q = r ? q.gte('fecha', r[0]).lte('fecha', r[1]).limit(1000) : q.limit(30);
+    const { data } = await q;
+    return { data: data || [], rango: r };
+}
+const cdSumaFormas = (c) => (c.desglose || []).reduce((a, d) => a + Number(d.declarado || 0), 0);
+
+async function cdCargarHistorial() {
+    const { data, rango } = await cdBuscarHistorial();
+    CD.hist = data;
+    const nom = {}; CD.sucursales.forEach(s => nom[s.id] = s.nombre);
+    const tot = data.reduce((a, c) => a + cdSumaFormas(c), 0), dif = data.filter(c => !c.cuadrado).length;
+    document.getElementById('cd-h-resumen').innerText = data.length
+        ? `${data.length} cierre(s)${rango ? ` del ${cdFecha(rango[0])} al ${cdFecha(rango[1])}` : ''} · Total ${cdFmt(tot)} · ${dif} con diferencia` : '';
+    document.getElementById('cd-historial').innerHTML = data.map((c, i) => {
+        const formas = cdSumaFormas(c), totalDia = c.total_dia_declarado != null ? Number(c.total_dia_declarado) : null;
+        const d = totalDia != null ? formas - totalDia - (c.otros_cobros || []).reduce((a, o) => a + Number(o.monto || 0), 0) : null;
+        const corr = c.version > 1 ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-bold">Corregido v${c.version}</span>` : '';
+        return `<tr onclick="cdVerDetalle(${i})" class="cursor-pointer hover:bg-slate-50"><td class="px-3 py-2 font-bold whitespace-nowrap">${cdFecha(c.fecha)}${corr}</td><td class="px-3 py-2">${cdEsc(nom[c.id_sucursal] || '')}</td>
+            <td class="px-3 py-2">${cdEsc(c.responsable)}</td><td class="px-3 py-2 text-right tabular-nums">${cdFmt(formas)}</td>
+            <td class="px-3 py-2 text-right tabular-nums">${totalDia != null ? cdFmt(totalDia) : '—'}</td>
+            <td class="px-3 py-2 text-right tabular-nums ${d ? 'text-red-600 font-bold' : 'text-slate-400'}">${d != null ? cdFmt(d) : '—'}</td>
+            <td class="px-3 py-2 text-center">${c.cuadrado ? '<span class="text-emerald-600 font-bold">Cuadrado</span>' : '<span class="text-red-600 font-bold">Con diferencia</span>'}</td></tr>`;
+    }).join('') || '<tr><td colspan="7" class="px-3 py-6 text-center text-slate-400">No hay cierres en este periodo.</td></tr>';
+}
+
+window.cdVerDetalle = async function (i) {
+    const c = CD.hist[i]; if (!c) return;
+    const nom = (CD.sucursales.find(s => s.id === c.id_sucursal) || {}).nombre || '';
+    document.getElementById('cd-det-titulo').innerText = `${nom} · ${cdFecha(c.fecha)}`;
+    document.getElementById('cd-det-sub').innerText = c.modo === 'POS' ? 'Cierre con POS' : 'Ventas declaradas';
+    // Reutiliza el resumen del cierre
+    const box = document.getElementById('cd-cerrado'); const visible = !box.classList.contains('hidden'), html = box.innerHTML;
+    cdPintarCerrado(c);
+    const totalDia = c.total_dia_declarado != null ? Number(c.total_dia_declarado) : null;
+    const extra = totalDia != null ? `<div class="flex justify-between text-sm px-1"><span class="text-slate-600">Suma de formas de pago</span><b class="tabular-nums">${cdFmt(cdSumaFormas(c))}</b></div>
+        <div class="flex justify-between text-sm px-1"><span class="text-slate-600">Diferencia</span><b class="tabular-nums ${cdSumaFormas(c) - totalDia ? 'text-red-600' : 'text-emerald-600'}">${cdFmt(cdSumaFormas(c) - totalDia)}</b></div>` : '';
+    document.getElementById('cd-det-cuerpo').innerHTML = box.innerHTML.replace('Día cerrado', 'Detalle del cierre') + extra;
+    box.innerHTML = html; box.classList.toggle('hidden', !visible);
+    document.getElementById('cd-det-versiones').innerHTML = '';
+    document.getElementById('cd-modal-det').classList.remove('hidden');
+    if (c.version > 1) {
+        const { data: vers } = await clienteSupabase.from('cierres_dia').select('*').eq('id_sucursal', c.id_sucursal).eq('fecha', c.fecha).order('version', { ascending: false });
+        document.getElementById('cd-det-versiones').innerHTML = `<p class="text-[10px] font-bold text-slate-400 uppercase mb-1">Versiones</p>` + (vers || []).map(v => `
+            <div class="text-xs border-l-2 ${v.vigente ? 'border-emerald-500' : 'border-slate-300'} pl-3 py-1 mb-1">
+                <b>v${v.version}${v.vigente ? ' (vigente)' : ''}</b> · ${cdEsc(v.responsable)} · ${new Date(v.created_at).toLocaleString('es-CL', { timeZone: CD.tz })}
+                · ${cdFmt(cdSumaFormas(v))} · ${v.cuadrado ? 'cuadrado' : 'con diferencia'}${v.motivo_correccion ? '<br>Motivo: ' + cdEsc(v.motivo_correccion) : ''}</div>`).join('');
+    }
+};
+
+// Descarga en CSV (se abre en Excel): una fila por cierre, una columna por forma de pago
+window.cdDescargarHistorial = async function () {
+    const { data, rango } = await cdBuscarHistorial();
+    if (!data.length) return alert('No hay cierres en este periodo.');
+    const nom = {}; CD.sucursales.forEach(s => nom[s.id] = s.nombre);
+    const { data: mps } = await clienteSupabase.from('metodos_pago').select('id, nombre').eq('id_empresa', window.miEmpresaId).order('orden').order('nombre');
+    const formas = (mps || []).filter(m => data.some(c => (c.desglose || []).some(d => d.id_metodo_pago === m.id)));
+    const verifs = [...new Set(data.flatMap(c => (c.verificaciones || []).map(v => v.nombre)))];
+    const cel = (v) => { const t = String(v ?? ''); return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const enc = ['Fecha', 'Sucursal', ...formas.map(m => m.nombre), 'Total formas de pago', 'Total del día', 'Diferencia', 'Resultado',
+        'Caja chica', 'Detalle caja chica', ...verifs.flatMap(n => [n, n + ' diferencia']), 'Responsable', 'Comentario', 'Versión', 'Motivo corrección'];
+    const filas = [...data].sort((a, b) => a.fecha.localeCompare(b.fecha)).map(c => {
+        const por = {}; (c.desglose || []).forEach(d => por[d.id_metodo_pago] = Number(d.declarado || 0));
+        const suma = cdSumaFormas(c), td = c.total_dia_declarado != null ? Number(c.total_dia_declarado) : '';
+        const vf = {}; (c.verificaciones || []).forEach(v => vf[v.nombre] = v);
+        return [cdFecha(c.fecha), nom[c.id_sucursal] || '', ...formas.map(m => por[m.id] || 0), suma, td, td === '' ? '' : suma - td,
+            c.cuadrado ? 'Cuadrado' : 'Con diferencia', Number(c.caja_chica || 0), c.caja_chica_detalle || '',
+            ...verifs.flatMap(n => vf[n] ? [vf[n].contado, vf[n].diferencia] : ['', '']), c.responsable, c.comentario || '', c.version, c.motivo_correccion || ''];
+    });
+    const csv = '﻿' + [enc, ...filas].map(f => f.map(cel).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `Cierres ${rango ? rango[0] + ' a ' + rango[1] : 'ultimos'}.csv`;
+    a.click(); URL.revokeObjectURL(a.href);
+};
 
 // ---------- Habilitar a alguien para cerrar o corregir esta jornada ----------
 window.cdAbrirHabilitar = async function () {
     const suc = document.getElementById('cd-sucursal').value, fecha = document.getElementById('cd-fecha').value;
     const { data: equipo } = await clienteSupabase.rpc('listar_equipo_empresa', { p_id_empresa: window.miEmpresaId });
     const { data: { user } } = await clienteSupabase.auth.getUser();
-    const gente = (equipo || []).filter(p => p.id_usuario !== user?.id && p.rol !== 'Dueño'
+    const gente = (equipo || []).filter(p => p.id_usuario !== user?.id && !['Dueño', 'Soporte'].includes(p.rol)
         && (p.rol === 'Admin' || (p.sucursales || []).includes(suc)));
     document.getElementById('cd-hab-persona').innerHTML = gente.length
         ? gente.map(p => `<option value="${cdEsc(p.id_usuario)}">${cdEsc([p.nombre, p.apellido].filter(Boolean).join(' '))} · ${cdEsc(p.nombre_rol || p.rol)}</option>`).join('')

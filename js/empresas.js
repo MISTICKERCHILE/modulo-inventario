@@ -104,13 +104,13 @@ window.cargarUsuariosDeEmpresa = async function(idEmpresa, nombreEmpresa) {
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center justify-end gap-2">
-                    ${acceso.rol === 'Dueño' ? '' : `<select onchange="cambiarRolMiembro('${escaparHTML(acceso.id_usuario)}', this)" title="Rol" class="text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded px-2 py-1.5 shadow-sm">
+                    ${['Dueño', 'Soporte'].includes(acceso.rol) ? '' : `<select onchange="cambiarRolMiembro('${escaparHTML(acceso.id_usuario)}', this)" title="Rol" class="text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded px-2 py-1.5 shadow-sm">
                         ${rolesEmp.filter(r => r.nombre !== 'Dueño').map(r => `<option value="${escaparHTML(r.id)}" ${r.id === acceso.id_rol ? 'selected' : ''}>${escaparHTML(r.nombre)}</option>`).join('')}</select>`}
-                    ${['Dueño', 'Admin'].includes(acceso.rol) ? '' : `<button onclick="abrirSucursalesMiembro('${escaparHTML(acceso.id_usuario)}')" class="text-emerald-700 hover:text-emerald-800 font-bold text-xs bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded shadow-sm transition-transform hover:scale-105" title="Elegir a qué sucursales tiene acceso">Sucursales</button>`}
+                    ${['Dueño', 'Admin', 'Soporte'].includes(acceso.rol) ? '' : `<button onclick="abrirSucursalesMiembro('${escaparHTML(acceso.id_usuario)}')" class="text-emerald-700 hover:text-emerald-800 font-bold text-xs bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded shadow-sm transition-transform hover:scale-105" title="Elegir a qué sucursales tiene acceso">Sucursales</button>`}
                     <button data-empresa="${escaparHTML(idEmpresa)}" data-usuario="${escaparHTML(acceso.id_usuario)}" data-nombre="${nombreCompleto}"
                             onclick="asignarPinMiembro(this.dataset.empresa, this.dataset.usuario, this.dataset.nombre)"
                             class="text-blue-500 hover:text-blue-700 font-bold text-xs bg-blue-50 px-3 py-1.5 rounded shadow-sm transition-transform hover:scale-105" title="Asignar PIN del POS">🔑 PIN</button>
-                    <button onclick="eliminarAcceso('${acceso.id}')" class="text-red-400 hover:text-red-600 font-bold text-xs bg-red-50 px-3 py-1.5 rounded shadow-sm transition-transform hover:scale-105" title="Revocar Acceso">Revocar</button>
+                    ${acceso.rol === 'Soporte' ? '<span class="text-[10px] font-bold text-slate-400 uppercase">Acceso de soporte</span>' : `<button onclick="eliminarAcceso('${acceso.id}')" class="text-red-400 hover:text-red-600 font-bold text-xs bg-red-50 px-3 py-1.5 rounded shadow-sm transition-transform hover:scale-105" title="Revocar Acceso">Revocar</button>`}
                 </div>
             </li>
             `;
@@ -338,7 +338,7 @@ window.sucursalesDeEmpresa = async function(idEmpresa) {
 }
 
 window.textoSucursalesMiembro = function(acceso, nombreSuc) {
-    if (['Dueño', 'Admin'].includes(acceso.rol)) return '<span class="text-[11px] text-slate-400">Todas las sucursales</span>';
+    if (['Dueño', 'Admin', 'Soporte'].includes(acceso.rol)) return '<span class="text-[11px] text-slate-400">Todas las sucursales</span>';
     const nombres = (acceso.sucursales || []).map(id => nombreSuc[id]).filter(Boolean);
     if (nombres.length === 0) return '<span class="text-[11px] font-bold text-amber-600">Sin sucursales asignadas</span>';
     return `<span class="text-[11px] text-slate-500">${nombres.map(escaparHTML).join(' · ')}</span>`;
