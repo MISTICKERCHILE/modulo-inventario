@@ -51,7 +51,8 @@ window.cargarCierreDia = async function () {
     document.getElementById('cd-fecha').value = CD.hoy;
     document.getElementById('cd-fecha').max = CD.hoy;
     window.cdAplicarModo(true);
-    document.getElementById('cd-responsable').value = '';
+    // Por defecto, la persona conectada (se puede cambiar si cierra otra persona)
+    document.getElementById('cd-responsable').value = (window.usuarioActual && window.usuarioActual !== 'Equipo') ? window.usuarioActual : '';
     document.getElementById('cd-comentario').value = '';
     document.getElementById('cd-cambiar').classList.toggle('hidden', CD.sucursales.length < 2);
     document.getElementById('cd-sin-acceso').classList.toggle('hidden', CD.sucursales.length > 0);
