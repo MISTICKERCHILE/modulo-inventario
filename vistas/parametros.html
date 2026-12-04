@@ -89,6 +89,16 @@
             <p class="text-xs text-slate-500 w-full">El plazo para cerrar y lo que cada persona ve del historial se configura en cada rol, arriba en Roles y Permisos.</p>
         </div>
     </div>
+    <div class="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
+        <div class="px-6 py-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center gap-3">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Verificadores del cierre</h3>
+                <p class="text-xs text-slate-500 mt-1">Montos que el cajero lee de una máquina o cuenta a mano (ej: total Getnet, efectivo en el sobre). Buddy los compara con lo declarado y muestra la diferencia.</p>
+            </div>
+            <button onclick="abrirVerificador()" class="shrink-0 px-4 py-2 bg-slate-900 text-white rounded-md text-sm font-medium hover:bg-slate-800">+ Nuevo</button>
+        </div>
+        <ul id="lista-verificadores" class="divide-y divide-slate-100 text-sm"></ul>
+    </div>
     <div data-cfg="pos" class="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
         <div class="px-6 py-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
             <div>
@@ -248,3 +258,26 @@
     .toggle-permiso:disabled { opacity: 0.5; cursor: not-allowed; }
     .toggle-permiso:not(:checked):disabled { background-color: #f8fafc; }
 </style>
+<div id="modal-verificador" class="hidden fixed inset-0 bg-slate-900/40 z-[70] flex items-center justify-center backdrop-blur-sm p-4">
+    <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-md space-y-4">
+        <div class="flex justify-between items-center">
+            <h3 class="text-base font-bold text-slate-900">Verificador</h3>
+            <button onclick="document.getElementById('modal-verificador').classList.add('hidden')" class="text-slate-400 hover:text-slate-900 text-xl">&times;</button>
+        </div>
+        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Nombre</label>
+            <input id="vf-nombre" maxlength="60" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm" placeholder="Ej: Total Getnet"></div>
+        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Se compara con</label>
+            <select id="vf-tipo" onchange="document.getElementById('vf-metodos-bloque').classList.toggle('hidden', this.value !== 'formas')" class="w-full px-3 py-2 border border-slate-300 rounded-md text-sm bg-white">
+                <option value="formas">La suma de algunas formas de pago</option>
+                <option value="efectivo">El efectivo que queda (efectivo − caja chica)</option>
+            </select></div>
+        <div id="vf-metodos-bloque">
+            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Formas de pago que suma</label>
+            <div id="vf-metodos" class="grid grid-cols-1 sm:grid-cols-2 gap-1 max-h-48 overflow-y-auto"></div>
+        </div>
+        <div class="flex justify-between gap-3 pt-2 border-t">
+            <button id="vf-ocultar" onclick="ocultarVerificador()" class="hidden px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-md">Quitar</button>
+            <button onclick="guardarVerificador()" class="ml-auto px-5 py-2 bg-slate-900 text-white rounded-md text-sm font-medium hover:bg-slate-800">Guardar</button>
+        </div>
+    </div>
+</div>

@@ -48,7 +48,7 @@ const cpTotal = (c) => Number(c.total_factura ?? c.total_compra ?? 0);
 const cpSaldo = (c) => Math.max(cpTotal(c) - Number(c.monto_pagado || 0), 0);
 const cpNorm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const cpDias = (d) => Math.round((new Date(cpHoy()) - new Date(String(d).slice(0, 10))) / 864e5);
-const cpEsAdmin = () => ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+const cpEsAdmin = () => ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
 const TIPOS_CUENTA = { banco: '🏦 Banco', billetera: '📱 Billetera', caja: '💵 Caja', tarjeta_credito: '💳 Tarjeta de crédito', reembolsable: '🙋 Reembolsable' };
 const ESTADOS = { pendiente: ['Pendiente', 'bg-amber-100 text-amber-700'], parcial: ['Parcial', 'bg-blue-100 text-blue-700'], pagado: ['Pagado', 'bg-emerald-100 text-emerald-700'], anulado: ['Anulado', 'bg-slate-200 text-slate-500'] };
 

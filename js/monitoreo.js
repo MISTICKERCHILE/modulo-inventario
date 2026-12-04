@@ -3,7 +3,7 @@
 // ==========================================================
 const LB = { paneles: [], panel: null, widgets: [], edicion: false, sucursales: [], monedas: ['CLP'], sortable: null, editando: null };
 const LB_COL = ['#2563eb', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#0ea5e9', '#64748b', '#ec4899'];
-const lbAdmin = () => ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+const lbAdmin = () => ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
 const lbEsc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LB_FUENTES = { ventas: 'Ventas (tickets)', productos: 'Productos vendidos', agenda: 'Agenda de trabajo' };
 const LB_MEDIDAS = { monto: 'Monto total', tickets: 'Cantidad (tickets / trabajos)', promedio: 'Ticket promedio', maximo: 'Ticket más alto', minimo: 'Ticket más bajo', unidades: 'Unidades vendidas' };

@@ -19,6 +19,7 @@ window.cargarParametros = async function() {
     cargarAjusteStock();
     if (typeof window.pintarFuncionesVentas === 'function') window.pintarFuncionesVentas();
     cargarHoraCorte();
+    cargarVerificadores();
 
     try {
         const [{ data: roles }, { data: cat }] = await Promise.all([
@@ -452,7 +453,7 @@ window.guardarParametroVentaSinStock = async function(valor) {
 // --- Resumen diario por correo: destinatarios ---
 window.cargarDestinatariosResumen = async function() {
     const card = document.getElementById('card-resumen-correo'); if (!card) return;
-    const admin = ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+    const admin = ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
     card.classList.toggle('hidden', !admin); if (!admin) return;
     const { data } = await clienteSupabase.from('resumen_destinatarios').select('id, correo').eq('id_empresa', window.miEmpresaId).order('created_at');
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -475,7 +476,7 @@ window.quitarDestinatarioResumen = async function(id) {
 // --- Mesa de monitoreo: quién ve cada panel ---
 window.cargarVisibilidadMonitoreo = async function() {
     const card = document.getElementById('card-vis-monitoreo'); if (!card) return;
-    const admin = ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+    const admin = ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
     card.classList.toggle('hidden', !admin); if (!admin) return;
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const [pa, ro] = await Promise.all([
@@ -504,3 +505,48 @@ window.guardarVisMonitoreo = async function(id) {
     if (error) return alert('❌ ' + error.message);
     alert('✅ Guardado');
 }
+
+// ---------- Verificadores del cierre (Getnet, efectivo en sobre, etc.) ----------
+window._vfDatos = []; window._vfEditando = null;
+async function cargarVerificadores() {
+    const ul = document.getElementById('lista-verificadores'); if (!ul) return;
+    const [{ data }, { data: mps }] = await Promise.all([
+        clienteSupabase.from('cierre_verificadores').select('*').eq('id_empresa', window.miEmpresaId).eq('activo', true).order('orden'),
+        clienteSupabase.from('metodos_pago').select('id, nombre').eq('id_empresa', window.miEmpresaId).eq('activo', true).order('orden').order('nombre')
+    ]);
+    window._vfDatos = data || []; window._vfMetodos = mps || [];
+    const nom = {}; (mps || []).forEach(m => nom[m.id] = m.nombre);
+    ul.innerHTML = window._vfDatos.length ? window._vfDatos.map(v => `
+        <li class="px-6 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 cursor-pointer" onclick="abrirVerificador('${v.id}')">
+            <div><p class="font-bold text-slate-800">${rpEsc(v.nombre)}</p>
+            <p class="text-xs text-slate-500">${v.tipo === 'efectivo' ? 'Efectivo que queda (efectivo − caja chica)' : 'Suma de: ' + (v.metodos || []).map(id => rpEsc(nom[id] || '—')).join(' + ')}</p></div>
+            <span class="text-xs font-bold text-slate-400">Editar</span></li>`).join('')
+        : '<li class="px-6 py-6 text-center text-slate-400">Aún no hay verificadores.</li>';
+}
+window.abrirVerificador = function (id) {
+    const v = window._vfDatos.find(x => x.id === id) || { nombre: '', tipo: 'formas', metodos: [] };
+    window._vfEditando = id || null;
+    document.getElementById('vf-nombre').value = v.nombre;
+    document.getElementById('vf-tipo').value = v.tipo;
+    document.getElementById('vf-metodos-bloque').classList.toggle('hidden', v.tipo !== 'formas');
+    document.getElementById('vf-metodos').innerHTML = (window._vfMetodos || []).map(m => `<label class="flex items-center gap-2 text-sm text-slate-700">
+        <input type="checkbox" class="vf-chk accent-slate-900" value="${m.id}" ${(v.metodos || []).includes(m.id) ? 'checked' : ''}> ${rpEsc(m.nombre)}</label>`).join('');
+    document.getElementById('vf-ocultar').classList.toggle('hidden', !id);
+    document.getElementById('modal-verificador').classList.remove('hidden');
+};
+window.guardarVerificador = async function () {
+    const tipo = document.getElementById('vf-tipo').value;
+    const { error } = await clienteSupabase.rpc('guardar_verificador', {
+        p_id_empresa: window.miEmpresaId, p_id: window._vfEditando, p_nombre: document.getElementById('vf-nombre').value,
+        p_tipo: tipo, p_metodos: tipo === 'formas' ? [...document.querySelectorAll('.vf-chk:checked')].map(c => c.value) : [] });
+    if (error) return alert(error.message);
+    document.getElementById('modal-verificador').classList.add('hidden');
+    cargarVerificadores();
+};
+window.ocultarVerificador = async function () {
+    if (!window._vfEditando || !confirm('¿Quitar este verificador? Los cierres anteriores conservan su registro.')) return;
+    const { error } = await clienteSupabase.rpc('ocultar_verificador', { p_id: window._vfEditando });
+    if (error) return alert(error.message);
+    document.getElementById('modal-verificador').classList.add('hidden');
+    cargarVerificadores();
+};

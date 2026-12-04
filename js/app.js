@@ -617,7 +617,7 @@ window.cambiarVista = async function(vista) {
         });
 
         // Mostramos el aviso de módulo bloqueado dependiendo del Rol
-        const esAdmin = ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+        const esAdmin = ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
         const pruebaVencida = window.estadoSuscripcion?.prueba_vencida === true;
 
         main.innerHTML = `
@@ -652,7 +652,7 @@ window.cambiarVista = async function(vista) {
     const funcionVista = (window.FUNCION_POR_VISTA || {})[vista];
     if (funcionVista && typeof window.funcionVentasActiva === 'function' && !window.funcionVentasActiva(funcionVista)) {
         localStorage.setItem('pantalla_actual', 'dashboard_ventas');
-        const esAdminF = ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+        const esAdminF = ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
         main.innerHTML = `
             <div class="flex flex-col items-center justify-center h-full text-center space-y-4 px-4">
                 <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center">
@@ -779,7 +779,7 @@ window.actualizarTopBar = function(nombreEmpresa, rolUsuario) {
 
     const btnParametros = document.getElementById('btn-menu-parametros');
     if(btnParametros) {
-        if(rolUsuario === 'Dueño') {
+        if(rolUsuario === 'Dueño' || rolUsuario === 'Soporte') {
             btnParametros.classList.remove('hidden');
             btnParametros.classList.add('block');
         } else {
@@ -879,7 +879,7 @@ window.mostrarBarraPrueba = function() {
     let oculta = false;
     try { oculta = sessionStorage.getItem('barra_prueba_oculta') === window.miEmpresaId; } catch (_) {}
 
-    const esAdmin = ['Dueño', 'Admin', 'Administrador Supremo'].includes(window.miRol);
+    const esAdmin = ['Dueño', 'Admin', 'Administrador Supremo', 'Soporte'].includes(window.miRol);
     const algunoContratado = Object.values(est.contratados || {}).some(Boolean);
     barra.className = 'hidden shrink-0 px-4 md:px-6 py-2 text-sm flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center border-b';
 
@@ -1104,7 +1104,7 @@ window.cambiarMiPin = async function() {
 // ============================================================================
 window.aplicarPermisosVisuales = async function() {
     // El Dueño ve todo el menú
-    if (window.miRol === 'Dueño' || window.miRol === 'Administrador Supremo') {
+    if (window.miRol === 'Dueño' || window.miRol === 'Administrador Supremo' || window.miRol === 'Soporte') {
         document.querySelectorAll('aside button, aside a').forEach(btn => btn.classList.remove('hidden'));
     } else {
         // Los módulos se muestran u ocultan según el rol (permisos.js, clase perm-oculto)
