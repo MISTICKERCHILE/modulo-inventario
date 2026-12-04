@@ -3,8 +3,38 @@
 // ==========================================================
 const CD = { sucursales: [], metodos: [], estado: null, cerrado: false, otros: [] };
 const cdEsc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const cdFmt = (n, m) => (m || 'CLP') + ' ' + Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: ['CLP', 'COP', 'PYG', 'JPY'].includes(m) ? 0 : 2 });
+const cdFmt = (n, m) => { const v = Number(n || 0).toLocaleString('es-CL', { maximumFractionDigits: ['CLP', 'COP', 'PYG', 'JPY'].includes(m || 'CLP') ? 0 : 2 });
+    return (!m || m === 'CLP') ? (v.startsWith('-') ? '-$' + v.slice(1) : '$' + v) : m + ' ' + v; };
+// Montos: se escriben con separador de miles (formato chileno) y se leen como número
+const cdNum = (txt) => { const t = String(txt ?? '').replace(/[^\d,\-]/g, '').replace(',', '.'); const n = parseFloat(t); return isNaN(n) ? 0 : n; };
+function cdFormatearInput(el, decimales) {
+    const neg = el.value.trim().startsWith('-');
+    let [ent, dec] = el.value.replace(/[^\d,]/g, '').split(',');
+    ent = (ent || '').replace(/^0+(?=\d)/, '');
+    let out = ent ? Number(ent).toLocaleString('es-CL') : '';
+    if (decimales && dec !== undefined) out += ',' + dec.slice(0, 2);
+    el.value = (neg ? '-' : '') + out;
+}
+window.cdFormatearInput = cdFormatearInput;
+const cdMontoInput = (id, moneda, extra, valor) => `<div class="relative ${extra || ''}">
+    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-xs font-bold text-slate-400 pointer-events-none">${moneda === 'CLP' || !moneda ? '$' : cdEsc(moneda)}</span>
+    <input type="text" inputmode="${moneda === 'CLP' || !moneda ? 'numeric' : 'decimal'}" id="${id}" value="${valor || ''}" oninput="cdFormatearInput(this, ${moneda && moneda !== 'CLP' ? 'true' : 'false'}); cdRecalcular()"
+        placeholder="0" class="w-full pl-12 pr-3 py-2 border rounded-lg text-sm text-right font-bold tabular-nums"></div>`;
+
 const cdFecha = (d) => { const [y, m, dd] = String(d).slice(0, 10).split('-'); return `${dd}-${m}-${y}`; };
+
+// Sin POS solo existe "Declaro mis ventas": el selector no se muestra
+window.cdAplicarModo = function (inicial) {
+    const sel = document.getElementById('cd-modo'); if (!sel) return;
+    const c = window.configVentas;
+    const conPos = typeof window.funcionVentasActiva === 'function' ? window.funcionVentasActiva('pos') : (!c || c.canal !== 'importacion');
+    const prefiereDeclarar = c && c.canal === 'importacion';
+    document.getElementById('cd-modo-bloque').classList.toggle('hidden', !conPos);
+    const antes = sel.value;
+    if (!conPos) sel.value = 'MANUAL';
+    else if (inicial) sel.value = prefiereDeclarar ? 'MANUAL' : 'POS';
+    return antes !== sel.value;
+};
 
 window.cargarCierreDia = async function () {
     // Solo las sucursales a las que la persona tiene llave (Dueño/Admin: todas)
@@ -16,14 +46,11 @@ window.cargarCierreDia = async function () {
     const su = ids.length ? await clienteSupabase.from('sucursales').select('id, nombre').in('id', ids).order('nombre') : { data: [] };
     CD.sucursales = su.data || [];
     CD.tz = (em.data && em.data.zona_horaria) || 'America/Santiago';
-    CD.hoy = new Date().toLocaleDateString('en-CA', { timeZone: CD.tz });
+    const jr = await clienteSupabase.rpc('jornada_actual', { p_id_empresa: window.miEmpresaId });
+    CD.hoy = jr.data || new Date().toLocaleDateString('en-CA', { timeZone: CD.tz });   // jornada (respeta la hora de corte)
     document.getElementById('cd-fecha').value = CD.hoy;
     document.getElementById('cd-fecha').max = CD.hoy;
-    const c = window.configVentas;
-    // Sin POS solo se puede declarar; con POS se elige
-    const conPos = typeof window.funcionVentasActiva === 'function' ? window.funcionVentasActiva('pos') : (!c || c.canal !== 'importacion');
-    document.getElementById('cd-modo').value = (conPos && (!c || c.canal !== 'importacion')) ? 'POS' : 'MANUAL';
-    document.getElementById('cd-modo-bloque').classList.toggle('hidden', !conPos);
+    window.cdAplicarModo(true);
     document.getElementById('cd-responsable').value = '';
     document.getElementById('cd-comentario').value = '';
     document.getElementById('cd-cambiar').classList.toggle('hidden', CD.sucursales.length < 2);
@@ -49,7 +76,7 @@ window.cdMostrarSelector = async function () {
     document.getElementById('cd-elegir').classList.remove('hidden');
     const cont = document.getElementById('cd-tarjetas');
     const { data: hoy } = await clienteSupabase.from('cierres_dia').select('id_sucursal')
-        .eq('id_empresa', window.miEmpresaId).eq('fecha', CD.hoy);
+        .eq('id_empresa', window.miEmpresaId).eq('fecha', CD.hoy).eq('vigente', true);
     const cerradas = new Set((hoy || []).map(c => c.id_sucursal));
     cont.innerHTML = CD.sucursales.map(s => {
         const cerrada = cerradas.has(s.id);
@@ -76,6 +103,7 @@ window.cdElegirSucursal = async function (id) {
 };
 
 async function cdCargarDia() {
+    window.cdAplicarModo(false);
     const suc = document.getElementById('cd-sucursal').value, fecha = document.getElementById('cd-fecha').value;
     const modo = document.getElementById('cd-modo').value;
     const aviso = document.getElementById('cd-aviso'); aviso.classList.add('hidden');
@@ -86,16 +114,32 @@ async function cdCargarDia() {
     if (error) { document.getElementById('cd-cuerpo').innerHTML = `<p class="text-sm text-red-600 font-bold">${cdEsc(error.message)}</p>`; return; }
     CD.metodos = data.metodos || [];
     CD.cerrado = !!data.cerrado;
+    // Estado de la jornada: cerrada, corrección, plazo y habilitaciones
+    const { data: est } = await clienteSupabase.rpc('estado_cierre_dia', { p_id_sucursal: suc, p_fecha: fecha });
+    CD.estado = est || {};
+    CD.corrigiendo = CD.cerrado && (CD.estado.puede_corregir || !!CD.estado.habilitacion);
+    const hab = CD.estado.habilitacion;
     let msg = '';
-    if (CD.cerrado) msg = ['bg-slate-100 text-slate-700', 'Este día ya está cerrado para esta sucursal. Puedes verlo en “Últimos cierres”.'];
+    if (CD.estado.futuro) msg = ['bg-slate-100 text-slate-700', 'Esta jornada aún no empieza.'];
+    else if (CD.cerrado && !CD.corrigiendo) msg = ['bg-slate-100 text-slate-700', 'Este día ya está cerrado. Si hay un error, pide a un Administrador que te habilite para corregirlo.'];
+    else if (CD.corrigiendo) msg = ['bg-amber-50 text-amber-800', `Este día ya está cerrado (versión ${CD.estado.cierre?.version || 1}). Si guardas, se crea una versión corregida y la anterior queda en el historial.${hab ? ' Te habilitaron: ' + hab.motivo + '.' : ''}`];
+    else if (CD.estado.vencido) msg = ['bg-red-50 text-red-700', 'El plazo para cerrar este día venció. Pide a un Administrador que te habilite.'];
     else if (modo === 'POS' && data.turnos_abiertos > 0) msg = ['bg-amber-50 text-amber-800', `Hay ${data.turnos_abiertos} turno(s) abierto(s) en esta sucursal. Ciérralos en el POS antes de cerrar el día.`];
+    else if (hab) msg = ['bg-emerald-50 text-emerald-800', 'Te habilitaron para cerrar este día: ' + hab.motivo + '.'];
     if (msg) { aviso.className = 'rounded-lg p-3 text-sm font-bold ' + msg[0]; aviso.innerText = msg[1]; }
-    CD.bloqueado = CD.cerrado || (modo === 'POS' && data.turnos_abiertos > 0);
+    const lim = CD.estado.limite && !CD.cerrado && !CD.estado.vencido
+        ? 'Puedes cerrar este día hasta el ' + new Date(CD.estado.limite).toLocaleString('es-CL', { timeZone: CD.tz, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : '';
+    document.getElementById('cd-plazo').innerText = lim;
+    document.getElementById('cd-motivo-bloque').classList.toggle('hidden', !(CD.corrigiendo && !hab));
+    document.getElementById('cd-btn').innerText = CD.corrigiendo ? 'Guardar corrección' : 'Cerrar día';
+    document.getElementById('cd-btn-habilitar').classList.toggle('hidden', !CD.estado.puede_corregir || CD.estado.futuro);
+    CD.bloqueado = CD.estado.futuro || (CD.cerrado && !CD.corrigiendo) || (!CD.cerrado && CD.estado.vencido)
+        || (modo === 'POS' && data.turnos_abiertos > 0);
     document.getElementById('cd-cuerpo').innerHTML = CD.metodos.length ? CD.metodos.map((m, i) => `
         <div class="grid grid-cols-1 md:grid-cols-4 gap-2 items-center border border-slate-200 rounded-lg p-3">
             <div class="font-bold text-slate-800">${cdEsc(m.nombre)} <span class="text-[10px] text-slate-400">${cdEsc(m.moneda)}</span></div>
             <div class="text-sm text-slate-500">${modo === 'POS' ? `Sistema: <b class="text-slate-800">${cdFmt(m.sistema, m.moneda)}</b> <span class="text-xs">(${m.n} ventas)</span>` : ''}</div>
-            <input type="number" min="0" step="any" id="cd-decl-${i}" oninput="cdRecalcular()" placeholder="Monto declarado" class="px-3 py-2 border rounded-lg text-sm text-right md:col-span-2">
+            ${cdMontoInput('cd-decl-' + i, m.moneda, 'md:col-span-2')}
         </div>`).join('') : '<p class="text-sm text-slate-400">No hay formas de pago para esta sucursal. Créalas en Parámetros.</p>';
     cdRecalcular();
 }
@@ -107,13 +151,14 @@ function cdPintarOtros() {
     const c = document.getElementById('cd-otros'); if (!c) return;
     c.innerHTML = CD.otros.map((o, i) => `<div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
         <select onchange="CD.otros[${i}].id_metodo_pago=this.value; cdRecalcular()" class="md:col-span-3 px-2 py-2 border rounded-lg bg-white text-sm">${CD.metodos.map(m => `<option value="${m.id_metodo_pago}" ${m.id_metodo_pago === o.id_metodo_pago ? 'selected' : ''}>${cdEsc(m.nombre)}</option>`).join('')}</select>
-        <input type="number" step="any" value="${o.monto || ''}" placeholder="Monto (+/−)" oninput="CD.otros[${i}].monto=parseFloat(this.value)||0; cdRecalcular()" class="md:col-span-3 px-2 py-2 border rounded-lg text-sm text-right">
+        <div class="md:col-span-3 relative"><span class="absolute inset-y-0 left-0 pl-3 flex items-center text-xs font-bold text-slate-400 pointer-events-none">$</span>
+            <input type="text" inputmode="numeric" value="${o.monto ? Number(o.monto).toLocaleString('es-CL') : ''}" placeholder="Monto (+/−)" oninput="cdFormatearInput(this, false); CD.otros[${i}].monto=cdNum(this.value); cdRecalcular()" class="w-full pl-8 pr-2 py-2 border rounded-lg text-sm text-right font-bold tabular-nums"></div>
         <input value="${cdEsc(o.motivo)}" maxlength="200" placeholder="Motivo" oninput="CD.otros[${i}].motivo=this.value" class="md:col-span-5 px-2 py-2 border rounded-lg text-sm">
         <button onclick="cdQuitarOtro(${i})" class="md:col-span-1 text-slate-400 hover:text-red-600">✕</button></div>`).join('');
 }
 
 function cdLeer() {
-    return CD.metodos.map((m, i) => ({ ...m, declarado: parseFloat(document.getElementById('cd-decl-' + i)?.value) || 0 }));
+    return CD.metodos.map((m, i) => ({ ...m, declarado: cdNum(document.getElementById('cd-decl-' + i)?.value) }));
 }
 
 function cdRecalcular() {
@@ -125,10 +170,10 @@ function cdRecalcular() {
         cuadra = filas.every(f => f.declarado === Number(f.sistema) + cdOtrosDe(f.id_metodo_pago));
         html = Object.entries(porMon).map(([m, o]) => `${m}: sistema ${cdFmt(o.s, m)}${o.o ? ' · otros cobros ' + cdFmt(o.o, m) : ''} · declarado ${cdFmt(o.d, m)} · diferencia <span class="${o.d - o.s - o.o === 0 ? 'text-emerald-600' : 'text-red-600'}">${cdFmt(o.d - o.s - o.o, m)}</span>`).join('<br>');
     } else {
-        const suma = filas.reduce((a, f) => a + f.declarado, 0), total = parseFloat(document.getElementById('cd-total-dia').value) || 0;
+        const suma = filas.reduce((a, f) => a + f.declarado, 0), total = cdNum(document.getElementById('cd-total-dia').value);
         const otros = CD.otros.reduce((a, o) => a + (o.monto || 0), 0);
         const dif = total + otros - suma; cuadra = dif === 0;
-        html = `Suma por forma de pago: ${suma.toLocaleString('es-CL')} · Total del día: ${total.toLocaleString('es-CL')}${otros ? ' · otros cobros ' + otros.toLocaleString('es-CL') : ''} · diferencia <span class="${cuadra ? 'text-emerald-600' : 'text-red-600'}">${dif.toLocaleString('es-CL')}</span>`;
+        html = `Suma por forma de pago: ${cdFmt(suma)} · Total del día: ${cdFmt(total)}${otros ? ' · otros cobros ' + cdFmt(otros) : ''} · diferencia <span class="${cuadra ? 'text-emerald-600' : 'text-red-600'}">${cdFmt(dif)}</span>`;
     }
     const r = document.getElementById('cd-resultado');
     r.innerHTML = (cuadra ? '✅ Cuadra en 0.<br>' : '⚠️ No cuadra en 0.<br>') + html;
@@ -145,13 +190,16 @@ async function cdCerrar() {
     if (!CD.cuadra && !com) return alert('No cuadra: escribe un comentario que explique la diferencia.');
     const otros = CD.otros.filter(o => o.monto);
     if (otros.some(o => !o.motivo.trim())) return alert('Cada otro cobro necesita un motivo.');
-    if (!confirm('¿Cerrar el día? No se puede deshacer.')) return;
+    const motivo = (document.getElementById('cd-motivo')?.value || '').trim();
+    if (CD.corrigiendo && !CD.estado.habilitacion && !motivo) return alert('Escribe el motivo de la corrección.');
+    if (!confirm(CD.corrigiendo ? '¿Guardar la corrección? El cierre anterior queda guardado en el historial.' : '¿Cerrar el día? Una vez guardado, solo un Administrador puede habilitar una corrección.')) return;
     const { data, error } = await clienteSupabase.rpc('cerrar_dia', {
         p_id_sucursal: document.getElementById('cd-sucursal').value, p_fecha: document.getElementById('cd-fecha').value, p_modo: modo,
         p_responsable: resp, p_comentario: com || null,
         p_declarado: filas.map(f => ({ id_metodo_pago: f.id_metodo_pago, monto: f.declarado })),
-        p_total_dia: modo === 'MANUAL' ? (parseFloat(document.getElementById('cd-total-dia').value) || 0) : null,
-        p_otros: otros.map(o => ({ id_metodo_pago: o.id_metodo_pago, monto: o.monto, motivo: o.motivo.trim() })) });
+        p_total_dia: modo === 'MANUAL' ? cdNum(document.getElementById('cd-total-dia').value) : null,
+        p_otros: otros.map(o => ({ id_metodo_pago: o.id_metodo_pago, monto: o.monto, motivo: o.motivo.trim() })),
+        p_motivo: motivo || null });
     if (error) return alert('No se pudo cerrar: ' + error.message);
     let correo = '';
     try {
@@ -167,12 +215,41 @@ async function cdCerrar() {
 }
 
 async function cdCargarHistorial() {
-    const { data } = await clienteSupabase.from('cierres_dia').select('*').eq('id_empresa', window.miEmpresaId).in('id_sucursal', CD.sucursales.map(s => s.id)).order('fecha', { ascending: false }).limit(30);
+    const { data } = await clienteSupabase.from('cierres_dia').select('*').eq('id_empresa', window.miEmpresaId).eq('vigente', true).in('id_sucursal', CD.sucursales.map(s => s.id)).order('fecha', { ascending: false }).limit(30);
     const nom = {}; CD.sucursales.forEach(s => nom[s.id] = s.nombre);
     document.getElementById('cd-historial').innerHTML = (data || []).map(c => {
         const tot = Object.entries(c.totales || {}).map(([m, o]) => cdFmt(o.declarado, m)).join(' · ');
-        return `<tr><td class="px-3 py-2 font-bold">${cdFecha(c.fecha)}</td><td class="px-3 py-2">${cdEsc(nom[c.id_sucursal] || '')}</td><td class="px-3 py-2 text-slate-500">${c.modo === 'POS' ? 'POS' : 'Declarado'}</td>
+        const corr = c.version > 1 ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-bold" title="${cdEsc(c.motivo_correccion || '')}">Corregido v${c.version}</span>` : '';
+        return `<tr><td class="px-3 py-2 font-bold whitespace-nowrap">${cdFecha(c.fecha)}${corr}</td><td class="px-3 py-2">${cdEsc(nom[c.id_sucursal] || '')}</td><td class="px-3 py-2 text-slate-500">${c.modo === 'POS' ? 'POS' : 'Declarado'}</td>
             <td class="px-3 py-2">${cdEsc(c.responsable)}</td><td class="px-3 py-2 text-right">${tot}</td>
             <td class="px-3 py-2 text-center" title="${cdEsc(c.comentario || '')}">${c.cuadrado ? '<span class="text-emerald-600 font-bold">Cuadrado</span>' : '<span class="text-red-600 font-bold">Con diferencia</span>'}</td></tr>`;
     }).join('') || '<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Aún no hay cierres.</td></tr>';
 }
+
+// ---------- Habilitar a alguien para cerrar o corregir esta jornada ----------
+window.cdAbrirHabilitar = async function () {
+    const suc = document.getElementById('cd-sucursal').value, fecha = document.getElementById('cd-fecha').value;
+    const { data: equipo } = await clienteSupabase.rpc('listar_equipo_empresa', { p_id_empresa: window.miEmpresaId });
+    const { data: { user } } = await clienteSupabase.auth.getUser();
+    const gente = (equipo || []).filter(p => p.id_usuario !== user?.id && p.rol !== 'Dueño'
+        && (p.rol === 'Admin' || (p.sucursales || []).includes(suc)));
+    document.getElementById('cd-hab-persona').innerHTML = gente.length
+        ? gente.map(p => `<option value="${cdEsc(p.id_usuario)}">${cdEsc([p.nombre, p.apellido].filter(Boolean).join(' '))} · ${cdEsc(p.nombre_rol || p.rol)}</option>`).join('')
+        : '<option value="">No hay personas con acceso a esta sucursal</option>';
+    document.getElementById('cd-hab-dia').innerText = `${document.getElementById('cd-sucursal-nombre').innerText} · ${cdFecha(fecha)}`;
+    document.getElementById('cd-hab-motivo').value = '';
+    document.getElementById('cd-modal-hab').classList.remove('hidden');
+};
+
+window.cdGuardarHabilitar = async function () {
+    const persona = document.getElementById('cd-hab-persona').value;
+    const motivo = document.getElementById('cd-hab-motivo').value.trim();
+    if (!persona) return alert('Elige a la persona.');
+    if (!motivo) return alert('Escribe el motivo.');
+    const { error } = await clienteSupabase.rpc('habilitar_cierre', {
+        p_id_sucursal: document.getElementById('cd-sucursal').value, p_fecha: document.getElementById('cd-fecha').value,
+        p_id_usuario: persona, p_motivo: motivo, p_horas: parseInt(document.getElementById('cd-hab-horas').value) || 24 });
+    if (error) return alert('No se pudo habilitar: ' + error.message);
+    document.getElementById('cd-modal-hab').classList.add('hidden');
+    alert('Listo. La persona ya puede cerrar o corregir ese día dentro del plazo que elegiste.');
+};

@@ -16,10 +16,10 @@
             <p class="text-sm text-slate-400 italic">Cargando sucursales...</p>
         </div>
         <p id="dv-vivo-nota" class="text-[10px] text-slate-400 mb-2"></p>
-        <button onclick="cambiarVista('ranking')" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg text-center mt-auto hover:bg-emerald-100">Ver en el Laboratorio →</button>
+        <button data-perm="ventas_ranking" onclick="cambiarVista('ranking')" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg text-center mt-auto hover:bg-emerald-100">Ver en el Laboratorio →</button>
     </div>
 
-    <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 text-left flex flex-col h-full">
+    <div data-perm="ventas_cierre" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 text-left flex flex-col h-full">
         <div class="flex justify-between items-start mb-3">
             <h3 class="font-bold text-slate-500 uppercase tracking-wider text-sm">Cierre de hoy</h3>
             <span class="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2"/></svg></span>
@@ -28,10 +28,10 @@
         <div id="dv-cierres-lista" class="space-y-2 mb-3 flex-1">
             <p class="text-sm text-slate-400 italic">Cargando sucursales...</p>
         </div>
-        <button onclick="cambiarVista('cierre_dia')" class="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-2 rounded-lg text-center mt-auto hover:bg-slate-200">Ir a Cierre del día →</button>
+        <button data-perm="ventas_cierre" onclick="cambiarVista('cierre_dia')" class="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-2 rounded-lg text-center mt-auto hover:bg-slate-200">Ir a Cierre del día →</button>
     </div>
 
-    <div id="dv-card-cobros" data-cfg="cobros" onclick="cambiarVista(this.dataset.destino || 'cuentas_cobrar')" class="cursor-pointer bg-white p-6 rounded-2xl shadow-sm border border-orange-200 hover:shadow-md hover:border-orange-400 transition-all text-left flex flex-col h-full">
+    <div id="dv-card-cobros" data-cfg="cobros" data-perm="ventas_cxc" onclick="cambiarVista(this.dataset.destino || 'cuentas_cobrar')" class="cursor-pointer bg-white p-6 rounded-2xl shadow-sm border border-orange-200 hover:shadow-md hover:border-orange-400 transition-all text-left flex flex-col h-full">
         <div class="flex justify-between items-start mb-3">
             <h3 class="font-bold text-slate-500 uppercase tracking-wider text-sm">Cuentas abiertas</h3>
             <span class="w-9 h-9 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16v12H4zM4 10h16M8 15h3"/></svg></span>
@@ -49,19 +49,19 @@
 <section data-cfg-grupo class="mb-8">
     <div class="mb-3"><h3 class="font-bold text-slate-800 text-lg">Vender</h3><p class="text-xs text-slate-500">Registrar ventas, cotizar y agendar trabajos.</p></div>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <button data-cfg="pos" data-cfg-item onclick="cambiarVista('ventas')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg="pos" data-cfg-item data-perm="ventas_pos" onclick="cambiarVista('ventas')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2M9 20h.01M17 20h.01"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Punto de Venta</span><span class="block text-xs text-slate-500 mt-0.5">Abrir la caja y vender.</span></span>
         </button>
-        <button data-cfg="cotizaciones" data-cfg-item onclick="window.czAbrirNuevaAlEntrar=true; cambiarVista('cotizaciones')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg="cotizaciones" data-cfg-item data-perm="ventas_cotizaciones" onclick="window.czAbrirNuevaAlEntrar=true; cambiarVista('cotizaciones')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h4"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Cotizar</span><span class="block text-xs text-slate-500 mt-0.5">Nueva cotización en PDF.</span></span>
         </button>
-        <button data-cfg="agenda" data-cfg-item onclick="cambiarVista('agenda')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg="agenda" data-cfg-item data-perm="ventas_agenda" onclick="cambiarVista('agenda')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16v15H4zM4 10h16M8 3v4M16 3v4"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Agenda de trabajo</span><span class="block text-xs text-slate-500 mt-0.5">Pedidos, reservas e instalaciones.</span></span>
         </button>
-        <button data-cfg="cobros" data-cfg-item onclick="window.cbTabInicial='nota'; cambiarVista('cuentas_cobrar')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg="cobros" data-cfg-item data-perm="ventas_cxc" onclick="window.cbTabInicial='nota'; cambiarVista('cuentas_cobrar')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Nueva nota</span><span class="block text-xs text-slate-500 mt-0.5">Venta por cobrar o convenio.</span></span>
         </button>
@@ -70,11 +70,11 @@
 <section data-cfg-grupo class="mb-8">
     <div class="mb-3"><h3 class="font-bold text-slate-800 text-lg">Cobrar y cerrar</h3><p class="text-xs text-slate-500">Cuadrar la caja y seguir lo que te deben.</p></div>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <button data-cfg-item onclick="cambiarVista('cierre_dia')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg-item data-perm="ventas_cierre" onclick="cambiarVista('cierre_dia')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Cierre del día</span><span class="block text-xs text-slate-500 mt-0.5">Cuadrar la caja de una sucursal.</span></span>
         </button>
-        <button data-cfg="cobros" data-cfg-item onclick="cambiarVista('cuentas_cobrar')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg="cobros" data-cfg-item data-perm="ventas_cxc" onclick="cambiarVista('cuentas_cobrar')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16v12H4zM4 10h16M8 15h3"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Cobros</span><span class="block text-xs text-slate-500 mt-0.5">Cuentas por cobrar y pagos.</span></span>
         </button>
@@ -83,15 +83,15 @@
 <section data-cfg-grupo class="mb-8">
     <div class="mb-3"><h3 class="font-bold text-slate-800 text-lg">Analizar</h3><p class="text-xs text-slate-500">Entender cómo se vende y encontrar oportunidades.</p></div>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <button data-cfg-item onclick="cambiarVista('ranking')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg-item data-perm="ventas_ranking" onclick="cambiarVista('ranking')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Laboratorio y Ranking</span><span class="block text-xs text-slate-500 mt-0.5">Productos, días y meses que más venden.</span></span>
         </button>
-        <button data-cfg-item onclick="cambiarVista('historial')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg-item data-perm="ventas_historial" onclick="cambiarVista('historial')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 2M3.05 11a9 9 0 1 1 .5 4M3 4v5h5"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Historial</span><span class="block text-xs text-slate-500 mt-0.5">Ventas y cierres anteriores.</span></span>
         </button>
-        <button data-cfg="monitoreo" data-cfg-item onclick="cambiarVista('monitoreo')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg="monitoreo" data-cfg-item data-perm="ventas_monitoreo" onclick="cambiarVista('monitoreo')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5h18v11H3zM8 21h8M12 16v5"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Mesa de monitoreo</span><span class="block text-xs text-slate-500 mt-0.5">Paneles con tus indicadores.</span></span>
         </button>
@@ -100,11 +100,11 @@
 <section data-cfg-grupo class="mb-8">
     <div class="mb-3"><h3 class="font-bold text-slate-800 text-lg">Datos</h3><p class="text-xs text-slate-500">Traer ventas de otros sistemas y llevarte tu información.</p></div>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <button data-cfg="importacion" data-cfg-item onclick="cambiarVista('importar_ventas')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg="importacion" data-cfg-item data-perm="ventas_importar" onclick="cambiarVista('importar_ventas')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Importar ventas</span><span class="block text-xs text-slate-500 mt-0.5">Subir ventas de otro sistema.</span></span>
         </button>
-        <button data-cfg="descargas" data-cfg-item onclick="cambiarVista('descargas')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
+        <button data-cfg="descargas" data-cfg-item data-perm="ventas_descargas" onclick="cambiarVista('descargas')" class="bg-white border border-slate-200 rounded-xl p-4 text-left shadow-sm hover:border-emerald-400 hover:shadow-md transition-all flex items-start gap-3 group">
             <span class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21V9m0 0-4 4m4-4 4 4M4 7V4h16v3"/></svg></span>
             <span class="min-w-0"><span class="block font-bold text-slate-800 text-sm">Descargas</span><span class="block text-xs text-slate-500 mt-0.5">Exportar ventas y cierres.</span></span>
         </button>

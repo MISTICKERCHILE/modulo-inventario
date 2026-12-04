@@ -2,72 +2,34 @@
 // LÓGICA DE PARÁMETROS Y PERMISOS (VERSIÓN 4.0 - LA DEFINITIVA)
 // ============================================================================
 
-const MAPA_PERMISOS = {
-    admin: ['admin_empresa', 'admin_seguridad'],
-    ventas: ['ventas_pos', 'ventas_descuentos', 'ventas_cierre', 'ventas_cxc', 'ventas_cotizaciones', 'ventas_ranking'],
-    inventario: ['inventario_stock', 'inventario_ajustes', 'inventario_pedidos', 'inventario_movimientos', 'inventario_recetas'],
-    reportes: ['reportes_valorizacion', 'reportes_kardex', 'reportes_historial'],
-    catalogos: ['catalogos_productos', 'catalogos_categorias', 'catalogos_unidades', 'catalogos_proveedores', 'catalogos_tipos_mov', 'catalogos_sucursales', 'catalogos_ubicaciones', 'catalogos_clientes']
-};
-
+// Roles: matriz construida desde el catálogo de permisos de la base (permisos_catalogo).
+// Solo muestra los módulos contratados y las funciones de Ventas encendidas.
 window.rolActivoId = null;
 let hayCambiosSinGuardar = false;
+const RP = { roles: [], catalogo: [], marcados: new Set() };
+const rpEsc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const RP_BASE = ['Dueño', 'Admin', 'Colaborador'];
 
 window.cargarParametros = async function() {
     if (!window.miEmpresaId) return;
 
-    // --- NUEVAS LLAMADAS ---
     cargarMetodosPagoParametros();
     if (typeof cargarDestinatariosResumen === 'function') cargarDestinatariosResumen();
     if (typeof cargarVisibilidadMonitoreo === 'function') cargarVisibilidadMonitoreo();
     cargarAjusteStock();
     if (typeof window.pintarFuncionesVentas === 'function') window.pintarFuncionesVentas();
-    // -----------------------
+    cargarHoraCorte();
 
     try {
-        let { data: roles } = await clienteSupabase.from('roles').select('*').eq('id_empresa', window.miEmpresaId).order('created_at', { ascending: true });
-        
-        if (!roles || roles.length === 0) {
-            const rBase = [
-                { id_empresa: window.miEmpresaId, nombre: 'Dueño', es_predeterminado: true },
-                { id_empresa: window.miEmpresaId, nombre: 'Admin', es_predeterminado: true },
-                { id_empresa: window.miEmpresaId, nombre: 'Colaborador', es_predeterminado: true }
-            ];
-            const { data: nRoles } = await clienteSupabase.from('roles').insert(rBase).select();
-            roles = nRoles;
-        }
-
-        dibujarListaRoles(roles);
-        activarAcordeonesPermisos();
-        activarEscuchasDeCambios(); 
-
-        const adminRole = roles.find(r => r.nombre === 'Admin');
-        const colabRole = roles.find(r => r.nombre === 'Colaborador');
-
-        // FORZAR PERMISOS BASE SI ESTÁN EN BLANCO
-        if (adminRole) {
-            const { count } = await clienteSupabase.from('permisos_roles').select('*', { count: 'exact', head: true }).eq('id_rol', adminRole.id);
-            if (count === 0) {
-                let permisosFuerza = [];
-                Object.keys(MAPA_PERMISOS).forEach(master => {
-                    permisosFuerza.push({ id_rol: adminRole.id, modulo: master, puede_ver: true });
-                    MAPA_PERMISOS[master].forEach(hijo => permisosFuerza.push({ id_rol: adminRole.id, modulo: hijo, puede_ver: true }));
-                });
-                Object.keys(MAPA_PERMISOS).forEach(master => {
-                    if (master !== 'admin') {
-                        permisosFuerza.push({ id_rol: colabRole.id, modulo: master, puede_ver: true });
-                        MAPA_PERMISOS[master].forEach(hijo => {
-                            if (hijo !== 'inventario_recetas') permisosFuerza.push({ id_rol: colabRole.id, modulo: hijo, puede_ver: true });
-                        });
-                    }
-                });
-                await clienteSupabase.from('permisos_roles').insert(permisosFuerza);
-            }
-        }
-
-        const rolInicio = roles.find(r => r.nombre === 'Admin') || roles[0];
-        seleccionarRol(rolInicio.id, rolInicio.nombre);
-
+        const [{ data: roles }, { data: cat }] = await Promise.all([
+            clienteSupabase.from('roles').select('*').eq('id_empresa', window.miEmpresaId).order('created_at', { ascending: true }),
+            clienteSupabase.from('permisos_catalogo').select('*').order('orden')
+        ]);
+        RP.catalogo = cat || [];
+        RP.roles = (roles || []).sort((x, y) => (RP_BASE.indexOf(x.nombre) + 1 || 9) - (RP_BASE.indexOf(y.nombre) + 1 || 9));
+        dibujarListaRoles(RP.roles);
+        const inicio = RP.roles.find(r => r.id === window.rolActivoId) || RP.roles.find(r => r.nombre === 'Admin') || RP.roles[0];
+        if (inicio) seleccionarRol(inicio.id);
     } catch (err) {
         console.error("Error cargando panel:", err);
     }
@@ -76,169 +38,191 @@ window.cargarParametros = async function() {
 function dibujarListaRoles(roles) {
     const listaHtml = document.getElementById('lista-roles-parametros');
     if (!listaHtml) return;
-    listaHtml.innerHTML = roles.map(rol => {
-        return `
-            <li id="li-rol-${rol.id}" onclick="seleccionarRol('${rol.id}', '${rol.nombre}')" class="px-4 py-3 cursor-pointer flex justify-between items-center transition-colors bg-white hover:bg-slate-50 text-slate-700 border-l-4 border-transparent">
-                <span class="text-sm font-semibold">${rol.nombre}</span>
-            </li>
-        `;
-    }).join('');
+    listaHtml.innerHTML = roles.map(rol => `
+        <li id="li-rol-${rol.id}" onclick="seleccionarRol('${rol.id}')" class="px-4 py-3 cursor-pointer flex justify-between items-center transition-colors bg-white hover:bg-slate-50 text-slate-700 border-l-4 border-transparent">
+            <span class="text-sm font-semibold">${rpEsc(rol.nombre)}</span>
+            ${RP_BASE.includes(rol.nombre) ? '' : '<span class="text-[10px] font-bold text-slate-400 uppercase">Propio</span>'}
+        </li>`).join('');
 }
 
-window.seleccionarRol = async function(idRol, nombreRol) {
+// ¿El módulo está contratado? ¿La función de Ventas está encendida?
+function rpModuloVisible(mod) {
+    if (['reportes', 'catalogos', 'admin'].includes(mod)) return true;
+    const sus = window.suscripcionesEmpresa || {};
+    const activo = (m) => !sus[m] || sus[m].activo !== false;
+    if (mod === 'compras') return activo('compras') || activo('inventario');
+    return activo(mod);
+}
+const rpItemVisible = (c) => !c.funcion || typeof window.funcionVentasActiva !== 'function' || window.funcionVentasActiva(c.funcion);
+
+window.seleccionarRol = async function(idRol) {
+    const rol = RP.roles.find(r => r.id === idRol); if (!rol) return;
     window.rolActivoId = idRol;
-    hayCambiosSinGuardar = false; 
-    actualizarBotonGuardar(); 
-    
-    document.getElementById('nombre-rol-activo').innerText = nombreRol;
-    
+    hayCambiosSinGuardar = false;
+    document.getElementById('nombre-rol-activo').innerText = rol.nombre;
     document.querySelectorAll('#lista-roles-parametros li').forEach(li => {
         li.className = "px-4 py-3 cursor-pointer flex justify-between items-center transition-colors bg-white hover:bg-slate-50 text-slate-700 border-l-4 border-transparent";
     });
-    const liActivo = document.getElementById(`li-rol-${idRol}`);
-    if(liActivo) {
-        liActivo.className = "px-4 py-3 cursor-pointer flex justify-between items-center transition-colors bg-slate-900 text-white border-l-4 border-emerald-500 shadow-sm";
-    }
+    const li = document.getElementById(`li-rol-${idRol}`);
+    if (li) li.className = "px-4 py-3 cursor-pointer flex justify-between items-center transition-colors bg-slate-900 text-white border-l-4 border-emerald-500 shadow-sm";
 
-    const toggles = document.querySelectorAll('.toggle-permiso');
-    const maestros = document.querySelectorAll('.toggle-maestro');
-    const btnGuardar = document.getElementById('btn-guardar-permisos');
-    
-    toggles.forEach(t => { t.checked = false; t.disabled = false; });
-    maestros.forEach(t => { t.checked = false; t.disabled = false; });
-    document.querySelectorAll('.permiso-label').forEach(l => l.classList.remove('opacity-40', 'cursor-not-allowed'));
+    const esDueno = rol.nombre === 'Dueño';
+    document.getElementById('btn-eliminar-rol').classList.toggle('hidden', RP_BASE.includes(rol.nombre));
+    const btn = document.getElementById('btn-guardar-permisos');
+    btn.innerText = esDueno ? 'Acceso total' : 'Guardar Cambios';
+    actualizarBotonGuardar(esDueno);
 
-    const esDueno = nombreRol.toLowerCase() === 'dueño' || nombreRol.toLowerCase() === 'dueno';
-
+    const cont = document.getElementById('contenedor-acordeon-permisos');
     if (esDueno) {
-        // DUEÑO: TODO PRENDIDO Y BLOQUEADO
-        toggles.forEach(t => { t.checked = true; t.disabled = true; });
-        maestros.forEach(t => { t.checked = true; t.disabled = true; });
-        if(btnGuardar) { 
-            btnGuardar.disabled = true; 
-            btnGuardar.innerText = "Acceso Total (Intocable)"; 
-            btnGuardar.classList.add('opacity-50', 'cursor-not-allowed'); 
-        }
-        return; 
-    } else {
-        if(btnGuardar) { 
-            btnGuardar.innerText = "Guardar Cambios"; 
-        }
+        cont.innerHTML = `<div class="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+            El Dueño ve y puede hacer todo, siempre, en todas las sucursales y sin límite de tiempo. Así nadie se queda fuera de su propia empresa.</div>`;
+        return;
     }
-
-    try {
-        const { data: permisos } = await clienteSupabase.from('permisos_roles').select('modulo, puede_ver').eq('id_rol', idRol);
-        if (permisos && permisos.length > 0) {
-            permisos.forEach(p => {
-                const maestro = document.querySelector(`.toggle-maestro[value="${p.modulo}"]`);
-                if(maestro && p.puede_ver) maestro.checked = true;
-                const granular = document.querySelector(`.toggle-permiso[value="${p.modulo}"]`);
-                if(granular && p.puede_ver) granular.checked = true;
-            });
-        }
-        maestros.forEach(m => window.sincronizarMaestroHijo(m.value, false));
-    } catch (err) { console.error(err); }
+    const { data: permisos } = await clienteSupabase.from('permisos_roles').select('modulo, puede_ver').eq('id_rol', idRol);
+    RP.marcados = new Set((permisos || []).filter(p => p.puede_ver).map(p => p.modulo));
+    pintarMatrizRol(rol);
 };
 
-function activarAcordeonesPermisos() {
-    document.querySelectorAll('.btn-acordeon').forEach(boton => {
-        boton.onclick = function() {
-            const container = document.getElementById(`conteo-${this.dataset.categoria}`);
-            const icono = this.querySelector('.icono-flecha');
-            container.classList.toggle('hidden');
-            icono.innerText = container.classList.contains('hidden') ? '▼' : '▲';
+function pintarMatrizRol(rol) {
+    const cont = document.getElementById('contenedor-acordeon-permisos');
+    const modulos = RP.catalogo.filter(c => c.tipo === 'modulo' && rpModuloVisible(c.modulo));
+    const toggle = (val, on, cls) => `<label class="relative inline-flex items-center cursor-pointer shrink-0">
+        <input type="checkbox" value="${val}" ${on ? 'checked' : ''} class="sr-only peer ${cls}" onchange="rpCambio(this)">
+        <div class="w-9 h-5 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-slate-900 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all"></div></label>`;
+    const fila = (c) => `<li class="py-2.5"><label class="flex items-center justify-between gap-3 cursor-pointer permiso-label">
+            <span><span class="block text-sm text-slate-700">${rpEsc(c.nombre)}</span>${c.descripcion ? `<span class="block text-[11px] text-slate-400">${rpEsc(c.descripcion)}</span>` : ''}</span>
+            <input type="checkbox" value="${c.clave}" data-modulo="${c.modulo}" ${RP.marcados.has(c.clave) ? 'checked' : ''} class="toggle-permiso w-4 h-4 accent-slate-900" onchange="rpCambio(this)"></label></li>`;
+
+    const alc = rol.historial_modo || 'todo';
+    const plazo = rol.plazo_cierre_horas;
+    let html = `
+    <div class="border border-slate-200 rounded-md">
+        <div class="bg-slate-50 px-4 py-3 border-b border-slate-200">
+            <p class="font-semibold text-sm text-slate-800">Alcance en el tiempo</p>
+            <p class="text-[11px] text-slate-500">Cuánto hacia atrás ve esta persona y hasta cuándo puede cerrar caja.</p>
+        </div>
+        <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Historial de cierres que ve</label>
+                <div class="flex gap-2">
+                    <select id="rp-hist-modo" onchange="rpCambio(this)" class="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-md text-sm bg-white">
+                        <option value="todo" ${alc === 'todo' ? 'selected' : ''}>Todo</option>
+                        <option value="dias" ${alc === 'dias' ? 'selected' : ''}>Últimos días…</option>
+                        <option value="registros" ${alc === 'registros' ? 'selected' : ''}>Últimos cierres…</option>
+                    </select>
+                    <input id="rp-hist-valor" type="number" min="1" max="3650" value="${rol.historial_valor || ''}" oninput="rpCambio(this)" class="${alc === 'todo' ? 'hidden' : ''} w-20 shrink-0 px-3 py-2 border border-slate-200 rounded-md text-sm text-right" placeholder="N">
+                </div>
+                <p class="text-[11px] text-slate-400 mt-1">Ej: "Últimos cierres: 4" muestra los 4 cierres más recientes de cada sucursal suya.</p>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Plazo para cerrar caja</label>
+                <div class="flex gap-2">
+                    <select id="rp-plazo-modo" onchange="rpCambio(this)" class="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-md text-sm bg-white">
+                        <option value="libre" ${plazo == null ? 'selected' : ''}>Sin límite</option>
+                        <option value="horas" ${plazo != null ? 'selected' : ''}>Con plazo (horas)…</option>
+                    </select>
+                    <input id="rp-plazo-horas" type="number" min="0" max="720" value="${plazo ?? 19}" oninput="rpCambio(this)" class="${plazo == null ? 'hidden' : ''} w-20 shrink-0 px-3 py-2 border border-slate-200 rounded-md text-sm text-right">
+                </div>
+                <p id="rp-plazo-ayuda" class="text-[11px] text-slate-400 mt-1"></p>
+            </div>
+        </div>
+    </div>`;
+
+    html += modulos.map(m => {
+        const items = RP.catalogo.filter(c => c.modulo === m.modulo && c.tipo !== 'modulo' && rpItemVisible(c));
+        const pantallas = items.filter(c => c.tipo === 'pantalla'), acciones = items.filter(c => c.tipo === 'accion');
+        const on = RP.marcados.has(m.clave);
+        return `
+        <div class="border border-slate-200 rounded-md">
+            <div class="bg-slate-50 px-4 py-3 flex items-center justify-between border-b border-slate-200">
+                <p class="font-semibold text-sm text-slate-800">${rpEsc(m.nombre)}</p>
+                ${toggle(m.clave, on, 'toggle-maestro')}
+            </div>
+            <div id="rp-mod-${m.modulo}" class="${on ? '' : 'opacity-40 pointer-events-none'} px-4">
+                ${pantallas.length ? `<p class="pt-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pantallas</p><ul class="divide-y divide-slate-100">${pantallas.map(fila).join('')}</ul>` : ''}
+                ${acciones.length ? `<p class="pt-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Acciones</p><ul class="divide-y divide-slate-100 pb-1">${acciones.map(fila).join('')}</ul>` : ''}
+            </div>
+        </div>`;
+    }).join('');
+    cont.innerHTML = html;
+    rpAyudaPlazo();
+}
+
+function rpAyudaPlazo() {
+    const el = document.getElementById('rp-plazo-ayuda'); if (!el) return;
+    if (document.getElementById('rp-plazo-modo').value === 'libre') { el.innerText = 'Puede cerrar cualquier día anterior.'; return; }
+    const h = parseInt(document.getElementById('rp-plazo-horas').value) || 0;
+    const corte = (document.getElementById('input-hora-corte')?.value || '05:00');
+    const [hh, mm] = corte.split(':').map(Number);
+    // La jornada del lunes termina el martes a la hora de corte; desde ahí corren las horas
+    const total = hh * 60 + mm + h * 60;
+    let offset = 1 + Math.floor(total / 1440), min = total % 1440;
+    const dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+    let texto;
+    if (min === 0) texto = `hasta la medianoche del ${dias[(offset - 1) % 7]}`;
+    else texto = `hasta el ${dias[offset % 7]} a las ${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+    el.innerText = `Con corte a las ${corte}: la jornada del lunes la puede cerrar ${texto}. Después, solo si alguien lo habilita.`;
+}
+
+window.rpCambio = function (el) {
+    if (el && el.classList.contains('toggle-maestro')) {
+        document.getElementById('rp-mod-' + (RP.catalogo.find(c => c.clave === el.value) || {}).modulo)?.classList.toggle('opacity-40', !el.checked);
+        document.getElementById('rp-mod-' + (RP.catalogo.find(c => c.clave === el.value) || {}).modulo)?.classList.toggle('pointer-events-none', !el.checked);
+        // Al encender un módulo sin nada marcado, se marcan sus pantallas
+        if (el.checked) {
+            const hijos = document.querySelectorAll(`.toggle-permiso[data-modulo="${(RP.catalogo.find(c => c.clave === el.value) || {}).modulo}"]`);
+            if (![...hijos].some(h => h.checked)) hijos.forEach(h => { if ((RP.catalogo.find(c => c.clave === h.value) || {}).tipo === 'pantalla') h.checked = true; });
         }
-    });
-}
-
-function activarEscuchasDeCambios() {
-    // Usamos onchange nativo para evitar duplicados en la SPA
-    document.querySelectorAll('.toggle-maestro').forEach(maestro => {
-        maestro.onchange = function() {
-            hayCambiosSinGuardar = true;
-            actualizarBotonGuardar();
-            window.sincronizarMaestroHijo(this.value, true);
-        };
-    });
-
-    document.querySelectorAll('.toggle-permiso').forEach(hijo => {
-        hijo.onchange = function() {
-            hayCambiosSinGuardar = true;
-            actualizarBotonGuardar();
-        };
-    });
-}
-
-function actualizarBotonGuardar() {
-    const btnGuardar = document.getElementById('btn-guardar-permisos');
-    if (!btnGuardar) return;
-
-    if (hayCambiosSinGuardar) {
-        btnGuardar.disabled = false;
-        btnGuardar.classList.remove('opacity-50', 'cursor-not-allowed');
-    } else {
-        btnGuardar.disabled = true;
-        btnGuardar.classList.add('opacity-50', 'cursor-not-allowed');
     }
-}
+    document.getElementById('rp-hist-valor')?.classList.toggle('hidden', document.getElementById('rp-hist-modo')?.value === 'todo');
+    document.getElementById('rp-plazo-horas')?.classList.toggle('hidden', document.getElementById('rp-plazo-modo')?.value === 'libre');
+    rpAyudaPlazo();
+    hayCambiosSinGuardar = true;
+    actualizarBotonGuardar();
+};
 
-window.sincronizarMaestroHijo = function(categoriaMaster, autoEncender = false) {
-    const maestro = document.querySelector(`.toggle-maestro[value="${categoriaMaster}"]`);
-    if (!maestro) return;
-    
-    const isON = maestro.checked;
-    const hijos = MAPA_PERMISOS[categoriaMaster] || [];
-
-    hijos.forEach(idHijo => {
-        const inputHijo = document.querySelector(`.toggle-permiso[value="${idHijo}"]`);
-        if (inputHijo) {
-            const label = inputHijo.closest('.permiso-label');
-            if (!isON) {
-                inputHijo.checked = false; 
-                inputHijo.disabled = true;
-                if(label) label.classList.add('opacity-40', 'cursor-not-allowed');
-            } else {
-                if (document.getElementById('nombre-rol-activo').innerText.toLowerCase() !== 'dueño') {
-                    inputHijo.disabled = false;
-                }
-                if(label) label.classList.remove('opacity-40', 'cursor-not-allowed');
-                
-                if (autoEncender) {
-                    inputHijo.checked = true;
-                }
-            }
-        }
-    });
+function actualizarBotonGuardar(bloqueado) {
+    const btn = document.getElementById('btn-guardar-permisos');
+    if (!btn) return;
+    const on = hayCambiosSinGuardar && !bloqueado;
+    btn.disabled = !on;
+    btn.classList.toggle('opacity-50', !on);
+    btn.classList.toggle('cursor-not-allowed', !on);
 }
 
 window.guardarPermisosRol = async function() {
-    if (!window.rolActivoId) return;
+    const rol = RP.roles.find(r => r.id === window.rolActivoId);
+    if (!rol || rol.nombre === 'Dueño') return;
+    // Lo que no se muestra (módulos no contratados, funciones apagadas) conserva su valor
+    const visibles = new Set([...document.querySelectorAll('.toggle-maestro, .toggle-permiso')].map(t => t.value));
+    const claves = new Set([...RP.marcados].filter(k => !visibles.has(k)));
+    document.querySelectorAll('.toggle-maestro, .toggle-permiso').forEach(t => { if (t.checked) claves.add(t.value); });
 
-    const nombreRol = document.getElementById('nombre-rol-activo').innerText.toLowerCase();
-    if (nombreRol === 'dueño' || nombreRol === 'dueno') {
-        return alert("Al ser el dueño no puedes modificar los permisos otorgados.");
-    }
+    const modo = document.getElementById('rp-hist-modo').value;
+    const valor = modo === 'todo' ? null : parseInt(document.getElementById('rp-hist-valor').value) || null;
+    if (modo !== 'todo' && !valor) return alert('Indica cuántos días o cierres puede ver.');
+    const plazo = document.getElementById('rp-plazo-modo').value === 'libre' ? null : Math.max(0, parseInt(document.getElementById('rp-plazo-horas').value) || 0);
 
     const btn = document.getElementById('btn-guardar-permisos');
-    btn.innerText = "Guardando..."; btn.disabled = true;
+    btn.innerText = 'Guardando...'; btn.disabled = true;
+    const { error } = await clienteSupabase.rpc('guardar_rol', {
+        p_id_rol: rol.id, p_claves: [...claves], p_historial_modo: modo, p_historial_valor: valor, p_plazo_cierre_horas: plazo });
+    btn.innerText = 'Guardar Cambios';
+    if (error) { actualizarBotonGuardar(); return alert('No se pudo guardar: ' + error.message); }
+    hayCambiosSinGuardar = false;
+    Object.assign(rol, { historial_modo: modo, historial_valor: valor, plazo_cierre_horas: plazo });
+    RP.marcados = claves;
+    actualizarBotonGuardar();
+    alert('Rol guardado. Los cambios se aplican la próxima vez que cada persona entre a la empresa.');
+};
 
-    const toSave = [];
-    document.querySelectorAll('.toggle-maestro').forEach(t => toSave.push({ id_rol: window.rolActivoId, modulo: t.value, puede_ver: t.checked }));
-    document.querySelectorAll('.toggle-permiso').forEach(t => toSave.push({ id_rol: window.rolActivoId, modulo: t.value, puede_ver: t.checked }));
-
-    try {
-        await clienteSupabase.from('permisos_roles').delete().eq('id_rol', window.rolActivoId);
-        if (toSave.length > 0) await clienteSupabase.from('permisos_roles').insert(toSave);
-        
-        hayCambiosSinGuardar = false;
-        actualizarBotonGuardar();
-        alert("✅ Configuración guardada exitosamente.");
-    } catch (err) { 
-        alert("Error al guardar."); 
-    } finally { 
-        btn.innerText = "Guardar Cambios"; 
-        if (hayCambiosSinGuardar) btn.disabled = false;
-    }
+window.eliminarRolActivo = async function () {
+    const rol = RP.roles.find(r => r.id === window.rolActivoId); if (!rol) return;
+    if (!confirm(`¿Eliminar el rol "${rol.nombre}"?`)) return;
+    const { error } = await clienteSupabase.rpc('eliminar_rol', { p_id_rol: rol.id });
+    if (error) return alert(error.message);
+    window.rolActivoId = null;
+    window.cargarParametros();
 };
 
 window.abrirModalNuevoRol = () => document.getElementById('modal-nuevo-rol').classList.remove('hidden');
@@ -246,9 +230,29 @@ window.cerrarModalNuevoRol = () => document.getElementById('modal-nuevo-rol').cl
 window.guardarNuevoRol = async () => {
     const n = document.getElementById('input-nombre-rol').value.trim();
     if (!n) return;
-    await clienteSupabase.from('roles').insert([{ id_empresa: window.miEmpresaId, nombre: n, es_predeterminado: false }]);
-    cerrarModalNuevoRol(); window.cargarParametros(); 
+    const { data, error } = await clienteSupabase.rpc('crear_rol', { p_id_empresa: window.miEmpresaId, p_nombre: n });
+    if (error) return alert(error.message);
+    document.getElementById('input-nombre-rol').value = '';
+    cerrarModalNuevoRol();
+    window.rolActivoId = data;
+    window.cargarParametros();
+};
+
+// ---------- Hora de corte de la jornada ----------
+async function cargarHoraCorte() {
+    const inp = document.getElementById('input-hora-corte'); if (!inp) return;
+    const { data } = await clienteSupabase.from('empresas').select('hora_corte').eq('id', window.miEmpresaId).maybeSingle();
+    inp.value = String(data?.hora_corte || '05:00').slice(0, 5);
+    rpAyudaPlazo();
 }
+window.guardarHoraCorte = async function () {
+    const v = document.getElementById('input-hora-corte').value;
+    if (!v) return alert('Elige una hora.');
+    const { error } = await clienteSupabase.rpc('guardar_hora_corte', { p_id_empresa: window.miEmpresaId, p_hora: v });
+    if (error) return alert('No se pudo guardar: ' + error.message);
+    rpAyudaPlazo();
+    alert('Hora de corte guardada.');
+};
 
 // ============================================================================
 // LÓGICA DE MÉTODOS DE PAGO Y AJUSTES DE INVENTARIO

@@ -113,12 +113,9 @@ window.aplicarConfigVentas = function () {
     document.querySelectorAll('[data-cfg]').forEach(el => {
         el.classList.toggle('cfg-oculto', !window.funcionVentasActiva(el.dataset.cfg));
     });
-    // Un grupo sin nada encendido no se muestra
-    document.querySelectorAll('[data-cfg-grupo]').forEach(g => {
-        const items = g.querySelectorAll('[data-cfg-item]');
-        const alguno = Array.from(items).some(el => !el.classList.contains('cfg-oculto'));
-        g.classList.toggle('cfg-oculto', items.length > 0 && !alguno);
-    });
+    if (typeof window.cdAplicarModo === 'function' && document.getElementById('cd-modo') && window.cdAplicarModo(false) && typeof cdCargarDia === 'function') cdCargarDia();
+    // Un grupo sin nada visible no se muestra
+    if (typeof window.ocultarGruposVacios === 'function') window.ocultarGruposVacios();
 }
 
 // ---------- Panel "Funciones de Ventas" en Parámetros (Dueño/Admin) ----------
