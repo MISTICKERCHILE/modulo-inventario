@@ -373,8 +373,31 @@ const cdSumaFormas = (c) => (c.desglose || []).reduce((a, d) => a + Number(d.dec
 
 async function cdCargarHistorial() {
     const { data, rango } = await cdBuscarHistorial();
-    CD.hist = data;
+    CD.hist = data; CD.histRango = rango;
+    cdPintarHistorial();
+}
+
+// Orden del historial: clic en un encabezado alterna ascendente / descendente
+CD.ordenHist = { col: 'fecha', dir: 'desc' };
+window.cdOrdenarHist = function (col) {
+    const o = CD.ordenHist;
+    CD.ordenHist = { col, dir: o.col === col && o.dir === 'desc' ? 'asc' : o.col === col ? 'desc' : (['fecha', 'formas', 'total', 'dif'].includes(col) ? 'desc' : 'asc') };
+    cdPintarHistorial();
+};
+function cdDifHist(c) {
+    const td = c.total_dia_declarado != null ? Number(c.total_dia_declarado) : null;
+    return td != null ? cdSumaFormas(c) - td - (c.otros_cobros || []).reduce((a, o) => a + Number(o.monto || 0), 0) : null;
+}
+function cdPintarHistorial() {
+    const data = CD.hist || [], rango = CD.histRango;
     const nom = {}; CD.sucursales.forEach(s => nom[s.id] = s.nombre);
+    const { col, dir } = CD.ordenHist;
+    const val = (c) => ({ fecha: c.fecha, sucursal: nom[c.id_sucursal] || '', responsable: (c.responsable || '').toLowerCase(), formas: cdSumaFormas(c),
+        total: Number(c.total_dia_declarado ?? -Infinity), dif: cdDifHist(c) ?? -Infinity, resultado: c.cuadrado ? 1 : 0 }[col]);
+    data.sort((a, b) => { const x = val(a), y = val(b); const r = x < y ? -1 : x > y ? 1 : b.fecha.localeCompare(a.fecha); return dir === 'asc' ? r : -r; });
+    document.querySelectorAll('[id^="cd-ord-"]').forEach(el => { el.innerText = '↕'; el.className = 'text-slate-300'; });
+    const flecha = document.getElementById('cd-ord-' + col);
+    if (flecha) { flecha.innerText = dir === 'asc' ? '↑' : '↓'; flecha.className = 'text-slate-900'; }
     const tot = data.reduce((a, c) => a + cdSumaFormas(c), 0), dif = data.filter(c => !c.cuadrado).length;
     document.getElementById('cd-h-resumen').innerText = data.length
         ? `${data.length} cierre(s)${rango ? ` del ${cdFecha(rango[0])} al ${cdFecha(rango[1])}` : ''} · Total ${cdFmt(tot)} · ${dif} con diferencia` : '';
