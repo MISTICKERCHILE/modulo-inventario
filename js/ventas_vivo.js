@@ -58,18 +58,22 @@ function vvPintar() {
 // ==========================================================
 window.cargarCierresHoy = async function () {
     const cont = document.getElementById('dv-cierres-lista'); if (!cont) return;
-    const [mis, em] = await Promise.all([
+    const [mis, jr] = await Promise.all([
         clienteSupabase.rpc('mis_sucursales', { p_id_empresa: window.miEmpresaId }),
-        clienteSupabase.from('empresas').select('zona_horaria').eq('id', window.miEmpresaId).maybeSingle()
+        clienteSupabase.rpc('jornada_actual', { p_id_empresa: window.miEmpresaId })
     ]);
     const ids = mis.data || [];
     if (!ids.length) { cont.innerHTML = '<p class="text-sm text-slate-400 italic">No tienes sucursales asignadas.</p>'; return; }
-    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: em.data?.zona_horaria || 'America/Santiago' });
+    // Jornada operacional (respeta la hora de corte) y la anterior, para avisar lo que quedó sin cerrar
+    const hoy = jr.data;
+    const ayerD = new Date(hoy + 'T12:00:00'); ayerD.setDate(ayerD.getDate() - 1);
+    const ayer = ayerD.toISOString().slice(0, 10);
     const [{ data: suc }, { data: cierres }] = await Promise.all([
         clienteSupabase.from('sucursales').select('id, nombre').in('id', ids).order('nombre'),
-        clienteSupabase.from('cierres_dia').select('id_sucursal, cuadrado').eq('fecha', hoy).in('id_sucursal', ids)
+        clienteSupabase.from('cierres_dia').select('id_sucursal, cuadrado, fecha').in('fecha', [hoy, ayer]).eq('vigente', true).in('id_sucursal', ids)
     ]);
-    const porSuc = {}; (cierres || []).forEach(c => porSuc[c.id_sucursal] = c);
+    const porSuc = {}, ayerOk = new Set();
+    (cierres || []).forEach(c => { if (c.fecha === hoy) porSuc[c.id_sucursal] = c; else ayerOk.add(c.id_sucursal); });
     const lista = suc || [];
     const cerradas = lista.filter(s => porSuc[s.id]).length;
     document.getElementById('dv-cierres-resumen').innerText = `${cerradas} de ${lista.length} ${lista.length === 1 ? 'sucursal cerrada' : 'sucursales cerradas'}`;
@@ -78,7 +82,7 @@ window.cargarCierresHoy = async function () {
         const pill = !c ? ['Pendiente', 'bg-amber-50 text-amber-700']
             : c.cuadrado ? ['Cerrada', 'bg-emerald-50 text-emerald-700'] : ['Cerrada con diferencia', 'bg-red-50 text-red-700'];
         return `<button onclick="window.cdSucursalInicial='${vvEsc(s.id)}'; cambiarVista('cierre_dia')" class="w-full flex justify-between items-center gap-2 text-sm px-3 py-2 rounded-lg border border-slate-100 hover:border-emerald-300 hover:bg-emerald-50/40 transition-colors">
-            <span class="truncate text-slate-700 font-medium">${vvEsc(s.nombre)}</span>
+            <span class="truncate text-slate-700 font-medium text-left">${vvEsc(s.nombre)}${ayerOk.has(s.id) ? '' : '<span class="block text-[10px] font-bold text-red-600">Ayer quedó sin cerrar</span>'}</span>
             <span class="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${pill[1]}">${pill[0]}</span></button>`;
     }).join('');
 };

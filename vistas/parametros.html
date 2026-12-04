@@ -29,104 +29,15 @@
                     <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5">Editando permisos de:</p>
                     <h3 class="text-lg font-bold text-slate-900" id="nombre-rol-activo">...</h3>
                 </div>
-                <button id="btn-guardar-permisos" onclick="guardarPermisosRol()" class="px-4 py-2 bg-slate-900 text-white rounded-md text-sm font-medium hover:bg-slate-800 transition-colors opacity-50 cursor-not-allowed" disabled>
-                    Guardar Cambios
-                </button>
-            </div>
-
-            <div class="p-6 space-y-6" id="contenedor-acordeon-permisos">
-                
-                <div class="border border-slate-200 rounded-md">
-                    <div class="bg-slate-50 px-4 py-3 flex items-center justify-between border-b border-slate-200">
-                        <button class="flex-1 flex items-center font-semibold text-sm text-slate-800 text-left btn-acordeon" data-categoria="admin">
-                            Administración y Entorno <span class="ml-2 text-slate-400 font-normal icono-flecha">▼</span>
-                        </button>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" value="admin" class="sr-only peer toggle-maestro">
-                            <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-slate-900 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
-                        </label>
-                    </div>
-                    <ul class="divide-y divide-slate-100 bg-white px-4" id="conteo-admin">
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Datos de Empresa</span><input type="checkbox" value="admin_empresa" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Seguridad y Usuarios</span><input type="checkbox" value="admin_seguridad" class="toggle-permiso"></label></li>
-                    </ul>
-                </div>
-
-                <div class="border border-slate-200 rounded-md">
-                    <div class="bg-slate-50 px-4 py-3 flex items-center justify-between border-b border-slate-200">
-                        <button class="flex-1 flex items-center font-semibold text-sm text-slate-800 text-left btn-acordeon" data-categoria="ventas">
-                            Módulo de Ventas <span class="ml-2 text-slate-400 font-normal icono-flecha">▼</span>
-                        </button>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" value="ventas" class="sr-only peer toggle-maestro">
-                            <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-slate-900 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
-                        </label>
-                    </div>
-                    <ul class="divide-y divide-slate-100 bg-white px-4" id="conteo-ventas">
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Punto de Venta (POS)</span><input type="checkbox" value="ventas_pos" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Aplicar Descuentos</span><input type="checkbox" value="ventas_descuentos" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Cerrar Caja (Z)</span><input type="checkbox" value="ventas_cierre" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Cuentas por Cobrar</span><input type="checkbox" value="ventas_cxc" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Cotizaciones</span><input type="checkbox" value="ventas_cotizaciones" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Ranking</span><input type="checkbox" value="ventas_ranking" class="toggle-permiso"></label></li>
-                    </ul>
-                </div>
-
-                <div class="border border-slate-200 rounded-md">
-                    <div class="bg-slate-50 px-4 py-3 flex items-center justify-between border-b border-slate-200">
-                        <button class="flex-1 flex items-center font-semibold text-sm text-slate-800 text-left btn-acordeon" data-categoria="inventario">
-                            Módulo de Inventario <span class="ml-2 text-slate-400 font-normal icono-flecha">▼</span>
-                        </button>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" value="inventario" class="sr-only peer toggle-maestro">
-                            <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-slate-900 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
-                        </label>
-                    </div>
-                    <ul class="divide-y divide-slate-100 bg-white px-4" id="conteo-inventario">
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Stock Actual</span><input type="checkbox" value="inventario_stock" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Ajustes de Stock</span><input type="checkbox" value="inventario_ajustes" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Pedidos a Proveedores</span><input type="checkbox" value="inventario_pedidos" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Movimientos</span><input type="checkbox" value="inventario_movimientos" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Recetas</span><input type="checkbox" value="inventario_recetas" class="toggle-permiso"></label></li>
-                    </ul>
-                </div>
-
-                <div class="border border-slate-200 rounded-md">
-                    <div class="bg-slate-50 px-4 py-3 flex items-center justify-between border-b border-slate-200">
-                        <button class="flex-1 flex items-center font-semibold text-sm text-slate-800 text-left btn-acordeon" data-categoria="reportes">
-                            Reportes Globales <span class="ml-2 text-slate-400 font-normal icono-flecha">▼</span>
-                        </button>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" value="reportes" class="sr-only peer toggle-maestro">
-                            <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-slate-900 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
-                        </label>
-                    </div>
-                    <ul class="divide-y divide-slate-100 bg-white px-4" id="conteo-reportes">
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Valorización</span><input type="checkbox" value="reportes_valorizacion" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Kardex</span><input type="checkbox" value="reportes_kardex" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Historial Compras</span><input type="checkbox" value="reportes_historial" class="toggle-permiso"></label></li>
-                    </ul>
-                </div>
-
-                <div class="border border-slate-200 rounded-md">
-                    <div class="bg-slate-50 px-4 py-3 flex items-center justify-between border-b border-slate-200">
-                        <button class="flex-1 flex items-center font-semibold text-sm text-slate-800 text-left btn-acordeon" data-categoria="catalogos">
-                            Catálogos <span class="ml-2 text-slate-400 font-normal icono-flecha">▼</span>
-                        </button>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" value="catalogos" class="sr-only peer toggle-maestro">
-                            <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:bg-slate-900 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all"></div>
-                        </label>
-                    </div>
-                    <ul class="divide-y divide-slate-100 bg-white px-4" id="conteo-catalogos">
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Productos</span><input type="checkbox" value="catalogos_productos" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Categorías y Unidades</span><input type="checkbox" value="catalogos_categorias" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Proveedores</span><input type="checkbox" value="catalogos_proveedores" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Sucursales y Ubicaciones</span><input type="checkbox" value="catalogos_sucursales" class="toggle-permiso"></label></li>
-                        <li class="py-3"><label class="flex items-center justify-between cursor-pointer permiso-label"><span class="text-sm text-slate-600">Clientes</span><input type="checkbox" value="catalogos_clientes" class="toggle-permiso"></label></li>
-                    </ul>
+                <div class="flex items-center gap-2">
+                    <button id="btn-eliminar-rol" onclick="eliminarRolActivo()" class="hidden px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-md">Eliminar rol</button>
+                    <button id="btn-guardar-permisos" onclick="guardarPermisosRol()" class="px-4 py-2 bg-slate-900 text-white rounded-md text-sm font-medium hover:bg-slate-800 transition-colors opacity-50 cursor-not-allowed" disabled>
+                        Guardar Cambios
+                    </button>
                 </div>
             </div>
+
+            <div class="p-6 space-y-6" id="contenedor-acordeon-permisos"></div>
         </div>
     </div>
 </div>
@@ -163,6 +74,20 @@
             <p class="text-xs text-slate-500 mt-1">Enciende solo lo que tu empresa usa. Lo apagado desaparece del menú, del dashboard y de Inicio para todo el equipo. Tu información no se borra.</p>
         </div>
         <div id="lista-funciones-ventas" class="p-6 grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </div>
+    <div class="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
+        <div class="px-6 py-4 border-b border-slate-200 bg-slate-50">
+            <h3 class="text-lg font-bold text-slate-900">Jornada y cierre del día</h3>
+            <p class="text-xs text-slate-500 mt-1">La jornada termina a la hora de corte: lo vendido antes de esa hora cuenta para el día anterior. Ej: con corte a las 05:00, una venta a la 1:30 de la madrugada es del día anterior.</p>
+        </div>
+        <div class="p-6 flex flex-wrap items-end gap-3">
+            <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Hora de corte</label>
+                <input type="time" id="input-hora-corte" class="px-3 py-2 border border-slate-200 rounded-md text-sm font-bold">
+            </div>
+            <button onclick="guardarHoraCorte()" class="px-4 py-2 bg-slate-900 text-white rounded-md text-sm font-medium hover:bg-slate-800">Guardar</button>
+            <p class="text-xs text-slate-500 w-full">El plazo para cerrar y lo que cada persona ve del historial se configura en cada rol, arriba en Roles y Permisos.</p>
+        </div>
     </div>
     <div data-cfg="pos" class="bg-white rounded-lg border border-slate-200 overflow-hidden shadow-sm">
         <div class="px-6 py-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">

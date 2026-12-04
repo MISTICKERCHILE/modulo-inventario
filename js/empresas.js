@@ -61,9 +61,9 @@ window.cargarUsuariosDeEmpresa = async function(idEmpresa, nombreEmpresa) {
     const { data: accesos, error: errAcc } = await clienteSupabase
         .rpc('listar_equipo_empresa', { p_id_empresa: idEmpresa });
 
-    const sucursalesEmp = await window.sucursalesDeEmpresa(idEmpresa);
+    const [sucursalesEmp, rolesEmp] = await Promise.all([window.sucursalesDeEmpresa(idEmpresa), window.rolesDeEmpresa(idEmpresa)]);
     const nombreSuc = {}; sucursalesEmp.forEach(su => nombreSuc[su.id] = su.nombre);
-    window._equipoActual = { idEmpresa, nombreEmpresa, accesos: accesos || [] };
+    window._equipoActual = { idEmpresa, nombreEmpresa, accesos: accesos || [], roles: rolesEmp };
 
     // 2. Buscamos las invitaciones pendientes
     const { data: invitaciones, error: errInv } = await clienteSupabase.from('invitaciones')
@@ -99,11 +99,13 @@ window.cargarUsuariosDeEmpresa = async function(idEmpresa, nombreEmpresa) {
                     </div>
                     <div class="flex flex-col">
                         <span class="font-bold text-slate-800">${nombreCompleto}</span>
-                        <span class="text-[10px] font-bold text-emerald-600 uppercase tracking-wide">${escaparHTML(acceso.rol || 'Operador')} • <span class="text-slate-400 normal-case">${perfil?.email || ''}</span></span>
+                        <span class="text-[10px] font-bold text-emerald-600 uppercase tracking-wide">${escaparHTML(acceso.nombre_rol || acceso.rol || 'Operador')} • <span class="text-slate-400 normal-case">${perfil?.email || ''}</span></span>
                         ${window.textoSucursalesMiembro(acceso, nombreSuc)}
                     </div>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center justify-end gap-2">
+                    ${acceso.rol === 'Dueño' ? '' : `<select onchange="cambiarRolMiembro('${escaparHTML(acceso.id_usuario)}', this)" title="Rol" class="text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded px-2 py-1.5 shadow-sm">
+                        ${rolesEmp.filter(r => r.nombre !== 'Dueño').map(r => `<option value="${escaparHTML(r.id)}" ${r.id === acceso.id_rol ? 'selected' : ''}>${escaparHTML(r.nombre)}</option>`).join('')}</select>`}
                     ${['Dueño', 'Admin'].includes(acceso.rol) ? '' : `<button onclick="abrirSucursalesMiembro('${escaparHTML(acceso.id_usuario)}')" class="text-emerald-700 hover:text-emerald-800 font-bold text-xs bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded shadow-sm transition-transform hover:scale-105" title="Elegir a qué sucursales tiene acceso">Sucursales</button>`}
                     <button data-empresa="${escaparHTML(idEmpresa)}" data-usuario="${escaparHTML(acceso.id_usuario)}" data-nombre="${nombreCompleto}"
                             onclick="asignarPinMiembro(this.dataset.empresa, this.dataset.usuario, this.dataset.nombre)"
@@ -238,7 +240,9 @@ if(!window.eventosEmpresasAtados) {
             const idEmpresa = seleccion[0];
             const nombreEmpresa = seleccion[1];
             const emailTarget = document.getElementById('vu-email').value.trim().toLowerCase(); // Aseguramos minúsculas
-            const rolAsignado = document.getElementById('vu-rol').value;
+            const optRol = document.getElementById('vu-rol').selectedOptions[0];
+            const rolAsignado = optRol?.dataset.admin === '1' ? 'Admin' : 'Operador';
+            const idRolAsignado = optRol?.value || null;
             const sucursalesInv = rolAsignado === 'Admin' ? [] :
                 Array.from(document.querySelectorAll('#vu-sucursales input:checked')).map(cb => cb.value);
             const vuError = document.getElementById('vu-error');
@@ -254,7 +258,8 @@ if(!window.eventosEmpresasAtados) {
                 p_id_empresa: idEmpresa,
                 p_email: emailTarget,
                 p_rol: rolAsignado,
-                p_sucursales: sucursalesInv
+                p_sucursales: sucursalesInv,
+                p_id_rol: idRolAsignado
             });
 
             if (errInv) return alert("❌ No se pudo crear la invitación: " + errInv.message);
@@ -311,7 +316,7 @@ window.copiarEnlaceInvitacion = function() {
     const inputLink = document.getElementById('vu-link-generado').value;
     const seleccion = document.getElementById('vu-empresa').value.split('|');
     const nombreEmpresa = seleccion[1] || 'nuestra empresa';
-    const rol = document.getElementById('vu-rol').value;
+    const rol = document.getElementById('vu-rol').selectedOptions[0]?.text || 'parte del equipo';
     
     // Armamos el mensaje bonito
     const mensaje = `👋 ¡Hola! Te invito a unirte al equipo de *${nombreEmpresa}* en Buddy ERP como ${rol}.\n\nIngresa a este enlace seguro para crear tu cuenta y contraseña:\n${inputLink}\n\n¡Nos vemos adentro! 🚀`;
@@ -362,7 +367,14 @@ window.abrirModalInvitacion = async function() {
 
 window.pintarSucursalesInvitacion = async function() {
     const idEmpresa = (document.getElementById('vu-empresa')?.value || '').split('|')[0];
-    const esAdmin = document.getElementById('vu-rol')?.value === 'Admin';
+    const selRol = document.getElementById('vu-rol');
+    // Al cambiar de empresa, el selector de rol muestra los roles de esa empresa
+    if (idEmpresa && selRol && selRol.dataset.empresa !== idEmpresa) {
+        const roles = (await window.rolesDeEmpresa(idEmpresa)).filter(r => r.nombre !== 'Dueño');
+        selRol.innerHTML = roles.map(r => `<option value="${escaparHTML(r.id)}" data-admin="${r.nombre === 'Admin' ? '1' : ''}" ${r.nombre === 'Colaborador' ? 'selected' : ''}>${escaparHTML(r.nombre)}${r.nombre === 'Admin' ? ' (acceso total)' : ''}</option>`).join('');
+        selRol.dataset.empresa = idEmpresa;
+    }
+    const esAdmin = selRol?.selectedOptions[0]?.dataset.admin === '1';
     document.getElementById('vu-bloque-sucursales').classList.toggle('hidden', esAdmin);
     document.getElementById('vu-nota-admin').classList.toggle('hidden', !esAdmin);
     const cont = document.getElementById('vu-sucursales');
@@ -408,4 +420,23 @@ window.guardarSucursalesMiembro = async function() {
     }
     document.getElementById('modal-sucursales-miembro').classList.add('hidden');
     window.cargarUsuariosDeEmpresa(window._equipoActual.idEmpresa, window._equipoActual.nombreEmpresa);
+}
+
+// ---------- Roles de la empresa (los crea y edita el Dueño/Admin en Parámetros) ----------
+window.rolesDeEmpresa = async function(idEmpresa) {
+    const { data } = await clienteSupabase.from('roles').select('id, nombre').eq('id_empresa', idEmpresa).order('created_at');
+    const orden = ['Dueño', 'Admin', 'Colaborador'];
+    return (data || []).sort((a, b) => (orden.indexOf(a.nombre) + 1 || 9) - (orden.indexOf(b.nombre) + 1 || 9));
+}
+
+window.cambiarRolMiembro = async function(idUsuario, sel) {
+    const eq = window._equipoActual; if (!eq) return;
+    const nombre = sel.selectedOptions[0]?.text || '';
+    const { error } = await clienteSupabase.rpc('asignar_rol_miembro', { p_id_empresa: eq.idEmpresa, p_id_usuario: idUsuario, p_id_rol: sel.value });
+    if (error) { alert('No se pudo cambiar el rol: ' + error.message); return window.cargarUsuariosDeEmpresa(eq.idEmpresa, eq.nombreEmpresa); }
+    window.cargarUsuariosDeEmpresa(eq.idEmpresa, eq.nombreEmpresa);
+    if (nombre !== 'Admin') {
+        const acc = eq.accesos.find(a => a.id_usuario === idUsuario);
+        if (acc && !(acc.sucursales || []).length) alert(`Rol cambiado a ${nombre}. Recuerda asignarle sus sucursales.`);
+    }
 }

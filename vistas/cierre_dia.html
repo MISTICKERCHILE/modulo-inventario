@@ -28,16 +28,18 @@
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div><label class="block text-xs font-bold text-slate-500 mb-1">Día</label><input type="date" id="cd-fecha" onchange="cdCargarDia()" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
-            <div id="cd-modo-bloque"><label class="block text-xs font-bold text-slate-500 mb-1">¿Cómo vendes?</label>
+            <div id="cd-modo-bloque" data-cfg="pos"><label class="block text-xs font-bold text-slate-500 mb-1">¿Cómo vendes?</label>
                 <select id="cd-modo" onchange="cdCargarDia()" class="w-full px-3 py-2 border rounded-lg bg-white text-sm"><option value="POS">Con POS de Buddy</option><option value="MANUAL">Declaro mis ventas</option></select></div>
         </div>
         <div id="cd-aviso" class="hidden rounded-lg p-3 text-sm font-bold"></div>
+        <p id="cd-plazo" class="text-xs text-slate-500 -mt-2"></p>
 
         <div id="cd-cuerpo" class="space-y-3"></div>
 
         <div id="cd-manual-total" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4">
             <div><label class="block text-xs font-bold text-slate-500 mb-1">Total del día según tu sistema o caja</label>
-                <input id="cd-total-dia" type="number" min="0" step="any" oninput="cdRecalcular()" class="w-full px-3 py-2 border rounded-lg text-sm"></div>
+                <div class="relative"><span class="absolute inset-y-0 left-0 pl-3 flex items-center text-xs font-bold text-slate-400 pointer-events-none">$</span>
+                <input id="cd-total-dia" type="text" inputmode="numeric" placeholder="0" oninput="cdFormatearInput(this, false); cdRecalcular()" class="w-full pl-8 pr-3 py-2 border rounded-lg text-sm text-right font-bold tabular-nums"></div></div>
         </div>
 
         <div class="border border-dashed border-slate-300 rounded-xl p-4 space-y-2">
@@ -56,7 +58,14 @@
             <div class="md:col-span-2"><label class="block text-xs font-bold text-slate-500 mb-1">Comentario <span id="cd-obligatorio" class="text-red-500 hidden">(obligatorio: no cuadra)</span></label>
                 <input id="cd-comentario" maxlength="2000" oninput="cdRecalcular()" class="w-full px-3 py-2 border rounded-lg text-sm" placeholder="Ej: faltaron $2.000 por vuelto mal dado"></div>
         </div>
-        <button id="cd-btn" onclick="cdCerrar()" class="px-6 py-2.5 bg-emerald-600 text-white rounded-lg font-black text-sm hover:bg-emerald-700 disabled:opacity-50">Cerrar día</button>
+        <div id="cd-motivo-bloque" class="hidden">
+            <label class="block text-xs font-bold text-slate-500 mb-1">Motivo de la corrección *</label>
+            <input id="cd-motivo" maxlength="300" class="w-full px-3 py-2 border rounded-lg text-sm" placeholder="Ej: el sistema no tenía conexión y faltaron ventas">
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <button id="cd-btn" onclick="cdCerrar()" class="px-6 py-2.5 bg-emerald-600 text-white rounded-lg font-black text-sm hover:bg-emerald-700 disabled:opacity-50">Cerrar día</button>
+            <button id="cd-btn-habilitar" onclick="cdAbrirHabilitar()" class="hidden px-4 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-lg font-bold text-sm hover:bg-slate-50">Habilitar a alguien para este día</button>
+        </div>
     </section>
 
     <section id="cd-sin-acceso" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-5 text-sm text-amber-800">
@@ -70,4 +79,26 @@
             <thead class="text-xs font-bold text-slate-500 uppercase bg-slate-50"><tr><th class="px-3 py-2 text-left">Día</th><th class="px-3 py-2 text-left">Sucursal</th><th class="px-3 py-2 text-left">Modo</th><th class="px-3 py-2 text-left">Responsable</th><th class="px-3 py-2 text-right">Declarado</th><th class="px-3 py-2 text-center">Resultado</th></tr></thead>
             <tbody id="cd-historial" class="divide-y divide-slate-100"></tbody></table></div>
     </section>
+</div>
+
+<div id="cd-modal-hab" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+    <div class="bg-white p-6 md:p-8 rounded-xl shadow-2xl w-full max-w-md border-t-4 border-emerald-500 space-y-4">
+        <div>
+            <h2 class="text-xl font-bold text-slate-800">Habilitar cierre o corrección</h2>
+            <p id="cd-hab-dia" class="text-xs text-slate-500 mt-1"></p>
+        </div>
+        <div><label class="block text-xs font-bold text-slate-500 mb-1">Persona</label>
+            <select id="cd-hab-persona" class="w-full px-3 py-2 border rounded-lg bg-white text-sm"></select></div>
+        <div><label class="block text-xs font-bold text-slate-500 mb-1">Motivo *</label>
+            <input id="cd-hab-motivo" maxlength="300" class="w-full px-3 py-2 border rounded-lg text-sm" placeholder="Ej: no había servidor y el cierre quedó incompleto"></div>
+        <div><label class="block text-xs font-bold text-slate-500 mb-1">Tiene plazo para hacerlo</label>
+            <select id="cd-hab-horas" class="w-full px-3 py-2 border rounded-lg bg-white text-sm">
+                <option value="4">4 horas</option><option value="12">12 horas</option><option value="24" selected>24 horas</option><option value="48">48 horas</option>
+            </select></div>
+        <p class="text-[11px] text-slate-400">Queda registrado quién habilitó, a quién y por qué. Si el día ya estaba cerrado, el cierre anterior se conserva como versión anterior.</p>
+        <div class="flex justify-end gap-3 border-t pt-4">
+            <button onclick="document.getElementById('cd-modal-hab').classList.add('hidden')" class="px-4 py-2 text-slate-600 font-bold hover:bg-slate-100 rounded-md">Cancelar</button>
+            <button onclick="cdGuardarHabilitar()" class="px-6 py-2 bg-emerald-600 text-white rounded-md font-bold shadow hover:bg-emerald-700">Habilitar</button>
+        </div>
+    </div>
 </div>
