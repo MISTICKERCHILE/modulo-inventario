@@ -118,12 +118,16 @@ async function cdCargarDia() {
     // Estado de la jornada: cerrada, corrección, plazo y habilitaciones
     const { data: est } = await clienteSupabase.rpc('estado_cierre_dia', { p_id_sucursal: suc, p_fecha: fecha });
     CD.estado = est || {};
-    CD.corrigiendo = CD.cerrado && (CD.estado.puede_corregir || !!CD.estado.habilitacion);
+    // Un día cerrado se muestra como resumen; se corrige solo si la persona lo pide (y puede)
+    CD.puedeCorregir = CD.cerrado && (CD.estado.puede_corregir || !!CD.estado.habilitacion);
+    if (!CD.cerrado || CD.clave !== suc + fecha) CD.enCorreccion = false;
+    CD.clave = suc + fecha;
+    CD.corrigiendo = CD.puedeCorregir && CD.enCorreccion;
     const hab = CD.estado.habilitacion;
     let msg = '';
     if (CD.estado.futuro) msg = ['bg-slate-100 text-slate-700', 'Esta jornada aún no empieza.'];
-    else if (CD.cerrado && !CD.corrigiendo) msg = ['bg-slate-100 text-slate-700', 'Este día ya está cerrado. Si hay un error, pide a un Administrador que te habilite para corregirlo.'];
-    else if (CD.corrigiendo) msg = ['bg-amber-50 text-amber-800', `Este día ya está cerrado (versión ${CD.estado.cierre?.version || 1}). Si guardas, se crea una versión corregida y la anterior queda en el historial.${hab ? ' Te habilitaron: ' + hab.motivo + '.' : ''}`];
+    else if (CD.cerrado && !CD.corrigiendo) msg = CD.puedeCorregir ? '' : ['bg-slate-100 text-slate-700', 'Si hay un error en este cierre, pide a un Administrador que te habilite para corregirlo.'];
+    else if (CD.corrigiendo) msg = ['bg-amber-50 text-amber-800', `Estás corrigiendo el cierre (versión ${CD.estado.cierre?.version || 1}). Al guardar se crea una versión nueva y la anterior queda en el historial.${hab ? ' Te habilitaron: ' + hab.motivo + '.' : ''}`];
     else if (CD.estado.vencido) msg = ['bg-red-50 text-red-700', 'El plazo para cerrar este día venció. Pide a un Administrador que te habilite.'];
     else if (modo === 'POS' && data.turnos_abiertos > 0) msg = ['bg-amber-50 text-amber-800', `Hay ${data.turnos_abiertos} turno(s) abierto(s) en esta sucursal. Ciérralos en el POS antes de cerrar el día.`];
     else if (hab) msg = ['bg-emerald-50 text-emerald-800', 'Te habilitaron para cerrar este día: ' + hab.motivo + '.'];
@@ -134,6 +138,13 @@ async function cdCargarDia() {
     document.getElementById('cd-motivo-bloque').classList.toggle('hidden', !(CD.corrigiendo && !hab));
     document.getElementById('cd-btn').innerText = CD.corrigiendo ? 'Guardar corrección' : 'Cerrar día';
     document.getElementById('cd-btn-habilitar').classList.toggle('hidden', !CD.estado.puede_corregir || CD.estado.futuro);
+    // Día cerrado sin corregir: resumen en vez de formulario
+    const verResumen = CD.cerrado && !CD.corrigiendo;
+    document.getElementById('cd-form').classList.toggle('hidden', verResumen);
+    document.getElementById('cd-btn').classList.toggle('hidden', verResumen);
+    document.getElementById('cd-btn-corregir').classList.toggle('hidden', !(verResumen && CD.puedeCorregir));
+    document.getElementById('cd-btn-cancelar-corr').classList.toggle('hidden', !CD.corrigiendo);
+    cdPintarCerrado(verResumen ? CD.estado.cierre : null);
     CD.bloqueado = CD.estado.futuro || (CD.cerrado && !CD.corrigiendo) || (!CD.cerrado && CD.estado.vencido)
         || (modo === 'POS' && data.turnos_abiertos > 0);
     document.getElementById('cd-cuerpo').innerHTML = CD.metodos.length ? CD.metodos.map((m, i) => `
@@ -142,8 +153,49 @@ async function cdCargarDia() {
             <div class="text-sm text-slate-500">${modo === 'POS' ? `Sistema: <b class="text-slate-800">${cdFmt(m.sistema, m.moneda)}</b> <span class="text-xs">(${m.n} ventas)</span>` : ''}</div>
             ${cdMontoInput('cd-decl-' + i, m.moneda, 'md:col-span-2')}
         </div>`).join('') : '<p class="text-sm text-slate-400">No hay formas de pago para esta sucursal. Créalas en Parámetros.</p>';
+    if (CD.corrigiendo) cdPrecargar(CD.estado.cierre);
     cdRecalcular();
 }
+
+// Resumen del cierre guardado
+function cdPintarCerrado(c) {
+    const box = document.getElementById('cd-cerrado');
+    box.classList.toggle('hidden', !c);
+    if (!c) return;
+    const filas = (c.desglose || []).filter(d => Number(d.declarado) || Number(d.sistema) || Number(d.otros));
+    const hora = new Date(c.created_at).toLocaleString('es-CL', { timeZone: CD.tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    box.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+                <p class="font-black text-slate-800">Día cerrado${c.version > 1 ? ` · versión ${c.version}` : ''}</p>
+                <p class="text-xs text-slate-500">Por ${cdEsc(c.responsable)} · ${hora}${c.motivo_correccion ? ' · Motivo de la corrección: ' + cdEsc(c.motivo_correccion) : ''}</p>
+            </div>
+            <span class="px-2 py-1 rounded-full text-xs font-bold ${c.cuadrado ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">${c.cuadrado ? 'Cuadrado' : 'Con diferencia'}</span>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100 text-sm">
+            ${filas.map(d => `<div class="flex justify-between px-3 py-2"><span class="text-slate-600">${cdEsc(d.nombre)}</span><span class="font-bold tabular-nums">${cdFmt(d.declarado, d.moneda)}</span></div>`).join('') || '<p class="px-3 py-2 text-slate-400">Sin montos declarados.</p>'}
+            ${c.total_dia_declarado != null ? `<div class="flex justify-between px-3 py-2 bg-slate-50"><span class="font-bold text-slate-700">Total del día</span><span class="font-black tabular-nums">${cdFmt(c.total_dia_declarado)}</span></div>` : ''}
+        </div>
+        ${c.comentario ? `<p class="text-xs text-slate-500">Comentario: ${cdEsc(c.comentario)}</p>` : ''}`;
+}
+
+// Corrección: el formulario parte con los montos del cierre guardado
+function cdPrecargar(c) {
+    if (!c) return;
+    const fmt = (n) => Number(n || 0).toLocaleString('es-CL');
+    CD.metodos.forEach((m, i) => {
+        const d = (c.desglose || []).find(x => x.id_metodo_pago === m.id_metodo_pago);
+        const el = document.getElementById('cd-decl-' + i);
+        if (el && d && Number(d.declarado)) el.value = fmt(d.declarado);
+    });
+    if (c.total_dia_declarado != null) document.getElementById('cd-total-dia').value = fmt(c.total_dia_declarado);
+    CD.otros = (c.otros_cobros || []).map(o => ({ id_metodo_pago: o.id_metodo_pago, monto: Number(o.monto), motivo: o.motivo || '' }));
+    cdPintarOtros();
+    document.getElementById('cd-comentario').value = c.comentario || '';
+}
+
+window.cdEmpezarCorreccion = function () { CD.enCorreccion = true; cdCargarDia(); };
+window.cdCancelarCorreccion = function () { CD.enCorreccion = false; document.getElementById('cd-motivo').value = ''; cdCargarDia(); };
 
 const cdOtrosDe = (idMetodo) => CD.otros.filter(o => o.id_metodo_pago === idMetodo).reduce((a, o) => a + (o.monto || 0), 0);
 function cdAgregarOtro() { CD.otros.push({ id_metodo_pago: (CD.metodos[0] || {}).id_metodo_pago || null, monto: 0, motivo: '' }); cdPintarOtros(); }
@@ -212,6 +264,10 @@ async function cdCerrar() {
         else correo = '\n⚠️ El día se cerró, pero no se pudo enviar el correo de resumen.';
     } catch (e) { correo = '\n⚠️ El día se cerró, pero no se pudo enviar el correo de resumen.'; }
     alert((data.cuadrado ? '✅ Día cerrado y cuadrado.' : '✅ Día cerrado con diferencia registrada.') + correo);
+    CD.enCorreccion = false;
+    document.getElementById('cd-total-dia').value = '';
+    document.getElementById('cd-comentario').value = '';
+    document.getElementById('cd-motivo').value = '';
     await cdCargarDia(); cdCargarHistorial();
 }
 

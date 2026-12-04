@@ -34,6 +34,8 @@
         <div id="cd-aviso" class="hidden rounded-lg p-3 text-sm font-bold"></div>
         <p id="cd-plazo" class="text-xs text-slate-500 -mt-2"></p>
 
+        <div id="cd-cerrado" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3"></div>
+        <div id="cd-form" class="space-y-4">
         <div id="cd-cuerpo" class="space-y-3"></div>
 
         <div id="cd-manual-total" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -62,8 +64,11 @@
             <label class="block text-xs font-bold text-slate-500 mb-1">Motivo de la corrección *</label>
             <input id="cd-motivo" maxlength="300" class="w-full px-3 py-2 border rounded-lg text-sm" placeholder="Ej: el sistema no tenía conexión y faltaron ventas">
         </div>
+        </div>
         <div class="flex flex-wrap items-center gap-3">
             <button id="cd-btn" onclick="cdCerrar()" class="px-6 py-2.5 bg-emerald-600 text-white rounded-lg font-black text-sm hover:bg-emerald-700 disabled:opacity-50">Cerrar día</button>
+            <button id="cd-btn-corregir" onclick="cdEmpezarCorreccion()" class="hidden px-6 py-2.5 bg-slate-900 text-white rounded-lg font-black text-sm hover:bg-slate-800">Corregir este cierre</button>
+            <button id="cd-btn-cancelar-corr" onclick="cdCancelarCorreccion()" class="hidden px-4 py-2.5 text-slate-600 font-bold text-sm hover:bg-slate-100 rounded-lg">Cancelar corrección</button>
             <button id="cd-btn-habilitar" onclick="cdAbrirHabilitar()" class="hidden px-4 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-lg font-bold text-sm hover:bg-slate-50">Habilitar a alguien para este día</button>
         </div>
     </section>
