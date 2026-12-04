@@ -1,0 +1,4 @@
+-- Aplicada vía MCP (historial_cierres_por_fecha):
+-- * historial_unificado ubica cada cierre en su día (fecha 23:59 en la zona de la empresa)
+--   y la columna N° muestra la versión cuando fue corregido.
+-- * Los cierres importados de planilla quedan con created_at = su día a las 23:59.
