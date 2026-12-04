@@ -483,7 +483,7 @@ window.cerrarEscanerCamara = function() {
 window.cargarMetodosPagoPOS = async function() {
     try {
         const [mp, asg] = await Promise.all([
-            clienteSupabase.from('metodos_pago').select('*').eq('id_empresa', window.miEmpresaId).eq('activo', true).order('nombre'),
+            clienteSupabase.from('metodos_pago').select('*').eq('id_empresa', window.miEmpresaId).eq('activo', true).order('orden').order('nombre'),
             clienteSupabase.from('metodos_pago_sucursales').select('id_metodo_pago, id_sucursal').eq('id_empresa', window.miEmpresaId)
         ]);
         if (mp.error) throw mp.error;

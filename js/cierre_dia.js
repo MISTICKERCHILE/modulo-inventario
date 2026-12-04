@@ -120,6 +120,7 @@ async function cdCargarDia() {
     CD.estado = est || {};
     // Un día cerrado se muestra como resumen; se corrige solo si la persona lo pide (y puede)
     CD.puedeCorregir = CD.cerrado && (CD.estado.puede_corregir || !!CD.estado.habilitacion);
+    if (CD.clave && CD.clave !== suc + fecha) cdLimpiarCampos();   // otro día u otra sucursal: formulario limpio
     if (!CD.cerrado || CD.clave !== suc + fecha) CD.enCorreccion = false;
     CD.clave = suc + fecha;
     CD.corrigiendo = CD.puedeCorregir && CD.enCorreccion;
@@ -176,6 +177,12 @@ function cdPintarCerrado(c) {
             ${filas.map(d => `<div class="flex justify-between px-3 py-2"><span class="text-slate-600">${cdEsc(d.nombre)}</span><span class="font-bold tabular-nums">${cdFmt(d.declarado, d.moneda)}</span></div>`).join('') || '<p class="px-3 py-2 text-slate-400">Sin montos declarados.</p>'}
             ${c.total_dia_declarado != null ? `<div class="flex justify-between px-3 py-2 bg-slate-50"><span class="font-bold text-slate-700">Total del día</span><span class="font-black tabular-nums">${cdFmt(c.total_dia_declarado)}</span></div>` : ''}
         </div>
+        ${Number(c.caja_chica) ? (() => {
+            const efe = (c.desglose || []).filter(d => String(d.tipo || '').toUpperCase() === 'EFECTIVO' && (!d.moneda || d.moneda === 'CLP')).reduce((a, d) => a + Number(d.declarado || 0) + Number(d.otros || 0), 0);
+            return `<div class="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100 text-sm">
+                <div class="flex justify-between px-3 py-2"><span class="text-slate-600">Efectivo del día</span><span class="font-bold tabular-nums">${cdFmt(efe)}</span></div>
+                <div class="flex justify-between px-3 py-2"><span class="text-slate-600">Caja chica <span class="text-xs text-slate-400">${cdEsc(c.caja_chica_detalle || '')}</span></span><span class="font-bold tabular-nums text-orange-600">${cdFmt(-c.caja_chica)}</span></div>
+                <div class="flex justify-between px-3 py-2 bg-slate-50"><span class="font-bold text-slate-700">Efectivo que queda</span><span class="font-black tabular-nums">${cdFmt(efe - c.caja_chica)}</span></div></div>`; })() : ''}
         ${c.comentario ? `<p class="text-xs text-slate-500">Comentario: ${cdEsc(c.comentario)}</p>` : ''}`;
 }
 
@@ -192,6 +199,13 @@ function cdPrecargar(c) {
     CD.otros = (c.otros_cobros || []).map(o => ({ id_metodo_pago: o.id_metodo_pago, monto: Number(o.monto), motivo: o.motivo || '' }));
     cdPintarOtros();
     document.getElementById('cd-comentario').value = c.comentario || '';
+    document.getElementById('cd-caja-chica').value = Number(c.caja_chica) ? fmt(c.caja_chica) : '';
+    document.getElementById('cd-caja-chica-detalle').value = c.caja_chica_detalle || '';
+}
+
+function cdLimpiarCampos() {
+    ['cd-total-dia', 'cd-comentario', 'cd-motivo', 'cd-caja-chica', 'cd-caja-chica-detalle'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    CD.otros = []; cdPintarOtros();
 }
 
 window.cdEmpezarCorreccion = function () { CD.enCorreccion = true; cdCargarDia(); };
@@ -228,6 +242,15 @@ function cdRecalcular() {
         const dif = total + otros - suma; cuadra = dif === 0;
         html = `Suma por forma de pago: ${cdFmt(suma)} · Total del día: ${cdFmt(total)}${otros ? ' · otros cobros ' + cdFmt(otros) : ''} · diferencia <span class="${cuadra ? 'text-emerald-600' : 'text-red-600'}">${cdFmt(dif)}</span>`;
     }
+    // Efectivo del día menos caja chica = efectivo que debe quedar
+    const efectivo = filas.filter(f => String(f.tipo || '').toUpperCase() === 'EFECTIVO' && (!f.moneda || f.moneda === 'CLP'))
+        .reduce((a, f) => a + f.declarado + cdOtrosDe(f.id_metodo_pago), 0);
+    const caja = cdNum(document.getElementById('cd-caja-chica')?.value);
+    const ef = document.getElementById('cd-efectivo');
+    if (ef) ef.innerHTML = [['Efectivo del día', efectivo, 'text-slate-800'], ['Caja chica', -caja, 'text-orange-600'], ['Efectivo que queda', efectivo - caja, efectivo - caja < 0 ? 'text-red-600' : 'text-emerald-700']]
+        .map(([t, v, c]) => `<div class="bg-slate-50 rounded-lg px-3 py-2"><p class="text-[10px] font-bold text-slate-500 uppercase">${t}</p><p class="font-black tabular-nums ${c}">${cdFmt(v)}</p></div>`).join('');
+    CD.cajaChica = caja;
+
     const r = document.getElementById('cd-resultado');
     r.innerHTML = (cuadra ? '✅ Cuadra en 0.<br>' : '⚠️ No cuadra en 0.<br>') + html;
     r.className = 'rounded-xl border p-4 text-sm font-bold ' + (cuadra ? 'bg-emerald-50 border-emerald-200 text-slate-700' : 'bg-red-50 border-red-200 text-slate-700');
@@ -243,6 +266,8 @@ async function cdCerrar() {
     if (!CD.cuadra && !com) return alert('No cuadra: escribe un comentario que explique la diferencia.');
     const otros = CD.otros.filter(o => o.monto);
     if (otros.some(o => !o.motivo.trim())) return alert('Cada otro cobro necesita un motivo.');
+    const cajaDet = (document.getElementById('cd-caja-chica-detalle')?.value || '').trim();
+    if (CD.cajaChica > 0 && !cajaDet) return alert('Indica en qué se usó la caja chica.');
     const motivo = (document.getElementById('cd-motivo')?.value || '').trim();
     if (CD.corrigiendo && !CD.estado.habilitacion && !motivo) return alert('Escribe el motivo de la corrección.');
     if (!confirm(CD.corrigiendo ? '¿Guardar la corrección? El cierre anterior queda guardado en el historial.' : '¿Cerrar el día? Una vez guardado, solo un Administrador puede habilitar una corrección.')) return;
@@ -252,7 +277,8 @@ async function cdCerrar() {
         p_declarado: filas.map(f => ({ id_metodo_pago: f.id_metodo_pago, monto: f.declarado })),
         p_total_dia: modo === 'MANUAL' ? cdNum(document.getElementById('cd-total-dia').value) : null,
         p_otros: otros.map(o => ({ id_metodo_pago: o.id_metodo_pago, monto: o.monto, motivo: o.motivo.trim() })),
-        p_motivo: motivo || null });
+        p_motivo: motivo || null,
+        p_caja_chica: CD.cajaChica || 0, p_caja_chica_detalle: cajaDet || null });
     if (error) return alert('No se pudo cerrar: ' + error.message);
     let correo = '';
     try {
@@ -265,9 +291,7 @@ async function cdCerrar() {
     } catch (e) { correo = '\n⚠️ El día se cerró, pero no se pudo enviar el correo de resumen.'; }
     alert((data.cuadrado ? '✅ Día cerrado y cuadrado.' : '✅ Día cerrado con diferencia registrada.') + correo);
     CD.enCorreccion = false;
-    document.getElementById('cd-total-dia').value = '';
-    document.getElementById('cd-comentario').value = '';
-    document.getElementById('cd-motivo').value = '';
+    cdLimpiarCampos();
     await cdCargarDia(); cdCargarHistorial();
 }
 

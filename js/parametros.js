@@ -267,7 +267,7 @@ window._mpAsignaciones = {};
 window.cargarMetodosPagoParametros = async function() {
     try {
         const [mp, su, asg] = await Promise.all([
-            clienteSupabase.from('metodos_pago').select('*').eq('id_empresa', window.miEmpresaId).eq('activo', true).order('created_at', { ascending: true }),
+            clienteSupabase.from('metodos_pago').select('*').eq('id_empresa', window.miEmpresaId).eq('activo', true).order('orden').order('nombre'),
             clienteSupabase.from('sucursales').select('id, nombre').eq('id_empresa', window.miEmpresaId).order('nombre'),
             clienteSupabase.from('metodos_pago_sucursales').select('id_metodo_pago, id_sucursal').eq('id_empresa', window.miEmpresaId)
         ]);
@@ -284,7 +284,7 @@ window.cargarMetodosPagoParametros = async function() {
             return;
         }
         const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        tbody.innerHTML = data.map(mp => {
+        tbody.innerHTML = data.map((mp, idx) => {
             let icono = '🪙';
             if (mp.tipo === 'EFECTIVO') icono = '💵';
             if (mp.tipo === 'TARJETA') icono = '💳';
@@ -294,7 +294,15 @@ window.cargarMetodosPagoParametros = async function() {
             const donde = ids.length ? ids.map(i => esc((window._mpSucursales.find(s => s.id === i) || {}).nombre || '—')).join(', ') : 'Todas las sucursales';
             return `
             <tr class="hover:bg-slate-50 transition-colors">
-                <td class="px-6 py-4 font-black text-slate-800">${icono} ${esc(mp.nombre)}</td>
+                <td class="px-6 py-4 font-black text-slate-800">
+                    <div class="flex items-center gap-3">
+                        <div class="flex flex-col -my-1">
+                            <button onclick="moverMetodoPago(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Subir" class="text-slate-400 hover:text-slate-900 disabled:opacity-20 leading-none"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m6 15 6-6 6 6"/></svg></button>
+                            <button onclick="moverMetodoPago(${idx}, 1)" ${idx === data.length - 1 ? 'disabled' : ''} title="Bajar" class="text-slate-400 hover:text-slate-900 disabled:opacity-20 leading-none"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></button>
+                        </div>
+                        <span>${icono} ${esc(mp.nombre)}</span>
+                    </div>
+                </td>
                 <td class="px-6 py-4"><span class="bg-slate-100 text-slate-600 px-3 py-1 rounded-md text-xs font-bold border border-slate-200">${esc(mp.tipo)}</span></td>
                 <td class="px-6 py-4">
                     <span class="font-bold text-slate-600">${esc(mp.moneda)}</span>
@@ -310,6 +318,18 @@ window.cargarMetodosPagoParametros = async function() {
     } catch (error) {
         console.error("Error cargando métodos:", error);
     }
+}
+
+// Orden en que aparecen las formas de pago (cierre de caja y POS)
+window.moverMetodoPago = async function(idx, dir) {
+    const lista = [...window._mpDatos];
+    const j = idx + dir;
+    if (j < 0 || j >= lista.length) return;
+    [lista[idx], lista[j]] = [lista[j], lista[idx]];
+    window._mpDatos = lista;
+    const { error } = await clienteSupabase.rpc('ordenar_metodos_pago', { p_id_empresa: window.miEmpresaId, p_ids: lista.map(m => m.id) });
+    if (error) alert('No se pudo cambiar el orden: ' + error.message);
+    cargarMetodosPagoParametros();
 }
 
 window.toggleSucursalesMetodo = function() {
