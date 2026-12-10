@@ -39,6 +39,7 @@
             </div>
             <div class="flex flex-wrap gap-4 text-sm">
                 <button onclick="ivDescargarPlantilla()" class="text-blue-600 font-bold hover:underline">⬇️ Descargar plantilla Buddy</button>
+                <button onclick="ivDescargarPlantillaTotales()" class="text-blue-600 font-bold hover:underline">⬇️ Plantilla por totales</button>
                 <button onclick="ivDescargarMisVentas()" class="text-blue-600 font-bold hover:underline">⬇️ Descargar mis ventas (CSV)</button>
             </div>
         </section>
@@ -49,9 +50,13 @@
                 <h3 class="font-bold text-slate-800">2. ¿Qué es cada columna?</h3>
                 <p class="text-xs text-slate-500">Buddy propuso las columnas. Corrige lo que no calce; lo recordará para este origen.</p>
             </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-500 mb-2">¿Qué trae tu archivo?</label>
+                <div id="iv-modo" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+            </div>
             <div id="iv-columnas" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
             <div id="iv-agrupacion" class="text-sm font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-3"></div>
-            <button onclick="ivAnalizar()" class="px-6 py-2.5 bg-slate-800 text-white rounded-lg font-bold hover:bg-slate-900 text-sm">Continuar → vincular productos</button>
+            <button id="iv-btn-analizar" onclick="ivAnalizar()" class="px-6 py-2.5 bg-slate-800 text-white rounded-lg font-bold hover:bg-slate-900 text-sm">Continuar → vincular productos</button>
         </section>
 
         <!-- 3. Productos -->
@@ -80,7 +85,7 @@
             <h3 class="font-bold text-slate-800">4. Revisar y confirmar</h3>
             <div id="iv-resumen" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
             <div id="iv-avisos" class="space-y-2"></div>
-            <label class="flex items-start gap-3 p-4 border border-slate-200 rounded-xl bg-slate-50 cursor-pointer">
+            <label id="iv-bloque-descontar" class="flex items-start gap-3 p-4 border border-slate-200 rounded-xl bg-slate-50 cursor-pointer">
                 <input type="checkbox" id="iv-descontar" class="mt-1 w-5 h-5">
                 <span>
                     <span class="block font-bold text-sm text-slate-800">Descontar inventario</span>
