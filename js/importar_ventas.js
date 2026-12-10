@@ -19,6 +19,25 @@ const IV_CAMPOS = [
     { k: 'total_linea', t: 'Total de la línea', alias: ['total', 'subtotal', 'importe', 'amount'] }
 ];
 
+// Dos formas de traer ventas:
+//  * detalle: una fila por producto vendido (cantidad + producto/SKU). Puede descontar stock.
+//  * totales: una fila por pedido, solo con el monto total. Se registra con un producto genérico, sin tocar stock.
+const IV_MODOS = {
+    detalle: {
+        titulo: 'Detalle de productos',
+        texto: 'Una fila por cada producto vendido, con su cantidad. Ej: pedido 1001 → 2 hamburguesas y 2 bebidas. Buddy sabe qué se vendió y puede descontar inventario.',
+        campos: ['pedido', 'fecha', 'cliente', 'metodo_pago', 'producto', 'sku', 'cantidad', 'precio', 'total_linea']
+    },
+    totales: {
+        titulo: 'Solo totales por venta',
+        texto: 'Una fila por pedido, solo con el monto total (sin detalle de productos). Útil para historiales antiguos. Tus montos, clientes y fechas quedan en Buddy, pero no descuenta inventario.',
+        campos: ['pedido', 'fecha', 'cliente', 'metodo_pago', 'total_linea']
+    }
+};
+const IV_GENERICO = { nombre: 'Venta sin detalle', sku: 'VENTA-SIN-DETALLE' };
+const ivTituloCampo = (c) => (IV && IV.modoImp === 'totales' && c.k === 'total_linea') ? 'Total de la venta' : c.t;
+const ivObligatorio = (k) => IV.modoImp === 'totales' ? k === 'total_linea' : k === 'cantidad';
+
 let IV = null;   // estado de la importación en curso
 
 const ivEsc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -105,8 +124,12 @@ window.ivLeerArchivo = async function () {
         if (h) { mapeo[c.k] = h; usados.add(h); }
     });
 
+    // Modo: lo recordado, o se deduce (sin cantidad ni producto pero con total → totales)
+    const modoImp = IV_MODOS[guardado._modo] ? guardado._modo
+        : (!mapeo.cantidad && !mapeo.producto && !mapeo.sku && mapeo.total_linea) ? 'totales' : 'detalle';
+
     IV = { origen, moneda: ivMonedaElegida(), sucursal: document.getElementById('iv-sucursal').value,
-           archivo: file.name, headers, filas: res.data, mapeo, productos: [], pedidos: [] };
+           archivo: file.name, headers, filas: res.data, mapeo, modoImp, productos: [], pedidos: [] };
     ['iv-paso-productos', 'iv-paso-revision'].forEach(id => document.getElementById(id).classList.add('hidden'));
     ivPintarColumnas();
     document.getElementById('iv-paso-columnas').classList.remove('hidden');
@@ -114,15 +137,32 @@ window.ivLeerArchivo = async function () {
 }
 
 function ivPintarColumnas() {
-    document.getElementById('iv-columnas').innerHTML = IV_CAMPOS.map(c => `
+    document.getElementById('iv-modo').innerHTML = Object.entries(IV_MODOS).map(([k, m]) => {
+        const activo = IV.modoImp === k;
+        return `<label class="flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${activo ? 'border-blue-500 bg-blue-50' : 'border-slate-200 bg-white hover:border-slate-300'}">
+            <input type="radio" name="iv-modo-imp" value="${k}" ${activo ? 'checked' : ''} onchange="ivCambioModo('${k}')" class="mt-1 w-4 h-4">
+            <span>
+                <span class="block font-bold text-sm text-slate-800">${m.titulo}</span>
+                <span class="block text-xs text-slate-500 mt-1">${m.texto}</span>
+            </span>
+        </label>`;
+    }).join('');
+    const visibles = IV_CAMPOS.filter(c => IV_MODOS[IV.modoImp].campos.includes(c.k));
+    document.getElementById('iv-btn-analizar').innerText = IV.modoImp === 'totales' ? 'Continuar → revisar' : 'Continuar → vincular productos';
+    document.getElementById('iv-columnas').innerHTML = visibles.map(c => `
         <div>
-            <label class="block text-xs font-bold text-slate-500 mb-1">${c.t}${(c.k === 'cantidad') ? ' *' : ''}</label>
+            <label class="block text-xs font-bold text-slate-500 mb-1">${ivTituloCampo(c)}${ivObligatorio(c.k) ? ' *' : ''}</label>
             <select data-campo="${c.k}" onchange="ivCambioColumna(this)" class="w-full px-3 py-2 border rounded-lg bg-white text-sm">
                 <option value="">— no viene en el archivo —</option>
                 ${IV.headers.map(h => `<option value="${ivEsc(h)}" ${IV.mapeo[c.k] === h ? 'selected' : ''}>${ivEsc(h)}</option>`).join('')}
             </select>
         </div>`).join('');
     ivActualizarAgrupacion();
+}
+window.ivCambioModo = function (k) {
+    IV.modoImp = k;
+    ['iv-paso-productos', 'iv-paso-revision'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    ivPintarColumnas();
 }
 window.ivCambioColumna = function (sel) {
     if (sel.value) IV.mapeo[sel.dataset.campo] = sel.value; else delete IV.mapeo[sel.dataset.campo];
@@ -142,7 +182,13 @@ function ivNumero(s) {
 function ivFecha(s) {
     const t = String(s ?? '').trim();
     if (!t) return null;
-    let m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?:[ T](\d{1,2}):(\d{2}))?/);
+    // AAAA-MM-DD [HH:MM]: hora local (new Date('2026-03-18') la tomaría en UTC y en Chile caería el día anterior)
+    let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?$/);
+    if (m) {
+        const d = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+        return isNaN(d) ? null : d.toISOString();
+    }
+    m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?:[ T](\d{1,2}):(\d{2}))?/);
     if (m) {
         const y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
         const d = new Date(y, +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0));
@@ -151,18 +197,32 @@ function ivFecha(s) {
     const d = new Date(t);
     return isNaN(d) ? null : d.toISOString();
 }
-const ivVal = (fila, campo) => IV.mapeo[campo] ? String(fila[IV.mapeo[campo]] ?? '').trim() : '';
+// Excel convierte en fórmula lo que parte con = + - @ (y muestra #ERROR!); por eso la gente antepone un apóstrofo: '+Nombre.
+// Buddy quita ese apóstrofo al leer y lo agrega al descargar.
+const ivSinApostrofo = (t) => /^'[=+\-@]/.test(t) ? t.slice(1) : t;
+const ivVal = (fila, campo) => IV.mapeo[campo] ? ivSinApostrofo(String(fila[IV.mapeo[campo]] ?? '').trim()) : '';
+const ivFaltanColumnas = () => IV.modoImp === 'totales'
+    ? (!IV.mapeo.total_linea ? 'Falta indicar la columna del Total de la venta.' : '')
+    : (!IV.mapeo.cantidad || (!IV.mapeo.producto && !IV.mapeo.sku) ? 'Falta indicar al menos la columna de Cantidad y la de Producto o SKU.' : '');
 
 // ---------- Agrupar filas en pedidos ----------
 function ivAgrupar() {
     const grupos = new Map();
-    let ignoradas = 0, fechasMalas = 0;
+    let ignoradas = 0, fechasMalas = 0, repetidas = 0;
+    const totales = IV.modoImp === 'totales';
     IV.filas.forEach((fila, i) => {
-        const nombre = ivVal(fila, 'producto'), sku = ivVal(fila, 'sku');
-        const cant = ivNumero(ivVal(fila, 'cantidad'));
-        if ((!nombre && !sku) || !(cant > 0)) { ignoradas++; return; }
-        let precio = ivNumero(ivVal(fila, 'precio'));
-        if (!(precio >= 0)) { const tl = ivNumero(ivVal(fila, 'total_linea')); precio = tl >= 0 ? tl / cant : 0; }
+        let nombre, sku, cant, precio;
+        if (totales) {
+            precio = ivNumero(ivVal(fila, 'total_linea'));
+            if (!(precio >= 0)) { ignoradas++; return; }
+            nombre = IV_GENERICO.nombre; sku = IV_GENERICO.sku; cant = 1;
+        } else {
+            nombre = ivVal(fila, 'producto'); sku = ivVal(fila, 'sku');
+            cant = ivNumero(ivVal(fila, 'cantidad'));
+            if ((!nombre && !sku) || !(cant > 0)) { ignoradas++; return; }
+            precio = ivNumero(ivVal(fila, 'precio'));
+            if (!(precio >= 0)) { const tl = ivNumero(ivVal(fila, 'total_linea')); precio = tl >= 0 ? tl / cant : 0; }
+        }
 
         const pedido = ivVal(fila, 'pedido'), cliente = ivVal(fila, 'cliente'), pago = ivVal(fila, 'metodo_pago');
         const fechaIso = ivFecha(ivVal(fila, 'fecha'));
@@ -175,18 +235,20 @@ function ivAgrupar() {
         if (!grupos.has(clave)) grupos.set(clave, { clave, id_externo: clave.startsWith('p:') ? pedido : '', fecha: fechaIso, cliente, metodo_pago: pago, lineas: [] });
         const g = grupos.get(clave);
         g.fecha = g.fecha || fechaIso; g.cliente = g.cliente || cliente; g.metodo_pago = g.metodo_pago || pago;   // Shopify: solo la 1ª fila trae estos datos
+        if (totales && g.lineas.length) { repetidas++; return; }   // por totales: un monto por pedido (el de la 1ª fila)
         g.lineas.push({ nombre, sku, cantidad: cant, precio });
     });
     const pedidos = [...grupos.values()];
     const modo = IV.mapeo.pedido ? 'pedido' : (IV.mapeo.cliente && IV.mapeo.fecha) ? 'cliente' : 'fila';
-    return { pedidos, ignoradas, fechasMalas, modo };
+    return { pedidos, ignoradas, fechasMalas, repetidas, modo };
 }
 
 function ivActualizarAgrupacion() {
     const el = document.getElementById('iv-agrupacion');
-    if (!IV.mapeo.cantidad || (!IV.mapeo.producto && !IV.mapeo.sku)) {
+    const falta = ivFaltanColumnas();
+    if (falta) {
         el.className = 'text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3';
-        el.innerText = 'Falta indicar al menos la columna de Cantidad y la de Producto o SKU.';
+        el.innerText = falta;
         return;
     }
     const r = ivAgrupar();
@@ -195,16 +257,19 @@ function ivActualizarAgrupacion() {
                : 'una venta por fila (el archivo no trae número de pedido ni cliente con fecha)';
     el.className = 'text-sm font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-3';
     el.innerText = `${r.pedidos.length} pedidos a partir de ${IV.filas.length} filas, agrupados ${como}.` +
-        (r.ignoradas ? ` ${r.ignoradas} filas sin producto o cantidad se omiten.` : '') +
+        (r.ignoradas ? ` ${r.ignoradas} filas ${IV.modoImp === 'totales' ? 'sin total' : 'sin producto o cantidad'} se omiten.` : '') +
+        (r.repetidas ? ` ${r.repetidas} filas repiten un pedido ya leído; se usa el total de la primera.` : '') +
         (r.fechasMalas ? ` ⚠️ ${r.fechasMalas} fechas no se pudieron leer (se usará la fecha de hoy).` : '');
 }
 
 // ---------- Paso 3: vincular productos ----------
 window.ivAnalizar = async function () {
-    if (!IV.mapeo.cantidad || (!IV.mapeo.producto && !IV.mapeo.sku)) return alert('Indica la columna de Cantidad y la de Producto o SKU.');
+    const falta = ivFaltanColumnas();
+    if (falta) return alert(falta);
     const r = ivAgrupar();
     if (r.pedidos.length === 0) return alert('No encontré ventas válidas en el archivo.');
     IV.pedidos = r.pedidos; IV.ignoradas = r.ignoradas; IV.modo = r.modo;
+    if (IV.modoImp === 'totales') return ivPrepararTotales();
 
     const [{ data: prods }, { data: homo }] = await Promise.all([
         clienteSupabase.from('productos').select('id, nombre, sku').eq('id_empresa', window.miEmpresaId).order('nombre'),
@@ -240,6 +305,25 @@ window.ivAnalizar = async function () {
     document.getElementById('iv-paso-productos').classList.remove('hidden');
     document.getElementById('iv-paso-revision').classList.add('hidden');
     document.getElementById('iv-paso-productos').scrollIntoView({ behavior: 'smooth' });
+}
+
+// Por totales: todas las ventas usan el producto genérico (sin control de stock). Se crea la primera vez.
+async function ivPrepararTotales() {
+    let { data: gen } = await clienteSupabase.from('productos').select('id')
+        .eq('id_empresa', window.miEmpresaId).eq('sku', IV_GENERICO.sku).limit(1).maybeSingle();
+    if (!gen) {
+        const { data, error } = await clienteSupabase.from('productos').insert([{
+            id_empresa: window.miEmpresaId, nombre: IV_GENERICO.nombre, sku: IV_GENERICO.sku,
+            control_stock: false, vender_en_pos: false, tiene_receta: false
+        }]).select('id').single();
+        if (error) return alert('❌ No pude crear el producto "' + IV_GENERICO.nombre + '": ' + error.message);
+        gen = data;
+    }
+    const clave = 'sku:' + ivNorm(IV_GENERICO.sku);
+    IV.pedidos.forEach(p => p.lineas.forEach(l => { l.clave = clave; }));
+    IV.productos = [{ clave, nombre: IV_GENERICO.nombre, sku: IV_GENERICO.sku, id: gen.id, estado: 'vinculado', ignorar: false, generico: true }];
+    document.getElementById('iv-paso-productos').classList.add('hidden');
+    window.ivIrARevision();
 }
 
 const ivEtiqueta = (c) => c.sku ? `${c.nombre} · ${c.sku}` : c.nombre;
@@ -310,7 +394,11 @@ window.ivIrARevision = function () {
     const avisos = [];
     if (IV.modo === 'fila') avisos.push('⚠️ El archivo no trae número de pedido: cada fila se importa como una venta. Si lo subes otra vez, Buddy detecta las repetidas por fecha, cliente y productos.');
     if (IV.modo === 'cliente') avisos.push('ℹ️ Sin número de pedido: agrupé por cliente, fecha y método de pago. Dos compras idénticas del mismo cliente en el mismo minuto se leerían como una sola.');
-    if (IV.ignoradas) avisos.push(`ℹ️ ${IV.ignoradas} filas sin producto o cantidad no se importan.`);
+    const totales = IV.modoImp === 'totales';
+    if (totales) avisos.push(`Ventas por totales: cada venta queda con una línea "${IV_GENERICO.nombre}" por el monto total. El inventario no se toca.`);
+    if (IV.ignoradas) avisos.push(`ℹ️ ${IV.ignoradas} filas ${totales ? 'sin total' : 'sin producto o cantidad'} no se importan.`);
+    document.getElementById('iv-bloque-descontar').classList.toggle('hidden', totales);
+    if (totales) document.getElementById('iv-descontar').checked = false;
     document.getElementById('iv-avisos').innerHTML = avisos.map(a => `<p class="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3">${a}</p>`).join('');
     document.getElementById('iv-paso-revision').classList.remove('hidden');
     document.getElementById('iv-paso-revision').scrollIntoView({ behavior: 'smooth' });
@@ -319,7 +407,7 @@ window.ivIrARevision = function () {
 // ---------- Importar ----------
 window.ivImportar = async function () {
     if (!IV || !IV.finales) return;
-    const descontar = document.getElementById('iv-descontar').checked;
+    const descontar = IV.modoImp !== 'totales' && document.getElementById('iv-descontar').checked;
     if (!confirm(`¿Importar ${IV.finales.length} ventas de ${IV.origen}?` + (descontar ? '\n\nTambién se descontará el inventario.' : '\n\nNo se tocará el inventario.'))) return;
 
     const btn = document.getElementById('iv-btn-importar'), prog = document.getElementById('iv-progreso');
@@ -342,9 +430,9 @@ window.ivImportar = async function () {
         }
 
         // Recordar columnas y vínculos para la próxima vez
-        await clienteSupabase.from('importacion_mapeos').upsert({ id_empresa: window.miEmpresaId, origen: IV.origen, mapeo: IV.mapeo });
+        await clienteSupabase.from('importacion_mapeos').upsert({ id_empresa: window.miEmpresaId, origen: IV.origen, mapeo: { ...IV.mapeo, _modo: IV.modoImp } });
         const filasHomo = [];
-        IV.productos.filter(p => !p.ignorar && p.id).forEach(p => {
+        IV.productos.filter(p => !p.ignorar && p.id && !p.generico).forEach(p => {
             filasHomo.push({ id_empresa: window.miEmpresaId, origen: IV.origen, clave: p.clave, id_producto: p.id });
             if (p.clave2) filasHomo.push({ id_empresa: window.miEmpresaId, origen: IV.origen, clave: p.clave2, id_producto: p.id });
         });
@@ -396,7 +484,9 @@ window.ivDeshacer = async function (id) {
 
 // ---------- Plantilla y descarga ----------
 function ivDescargar(nombre, filas) {
-    const csv = '﻿' + filas.map(f => f.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    // Texto que parte con = + - @ lleva apóstrofo para que Excel no lo lea como fórmula (los números negativos no).
+    const celda = (v) => { const t = String(v ?? ''); return (typeof v !== 'number' && /^[=+\-@]/.test(t)) ? "'" + t : t; };
+    const csv = '﻿' + filas.map(f => f.map(v => `"${celda(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     a.download = nombre; a.click(); URL.revokeObjectURL(a.href);
@@ -407,6 +497,13 @@ window.ivDescargarPlantilla = function () {
         ['1001', '2026-11-02 14:30', 'Ana Pérez', 'Hamburguesa clásica', 'HAM-001', 2, 5500, 'Tarjeta'],
         ['1001', '2026-11-02 14:30', 'Ana Pérez', 'Bebida 350cc', 'BEB-010', 2, 1500, 'Tarjeta'],
         ['1002', '2026-11-02 15:10', 'Luis Soto', 'Hamburguesa clásica', 'HAM-001', 1, 5500, 'Efectivo']
+    ]);
+}
+window.ivDescargarPlantillaTotales = function () {
+    ivDescargar('plantilla_importar_ventas_totales.csv', [
+        ['pedido', 'fecha', 'cliente', 'total', 'metodo_pago'],
+        ['1001', '2026-11-02 14:30', 'Ana Pérez', 14000, 'Tarjeta'],
+        ['1002', '2026-11-02 15:10', 'Luis Soto', 5500, 'Efectivo']
     ]);
 }
 window.ivDescargarMisVentas = async function () {
